@@ -9,15 +9,19 @@
 #include <vector>
 
 #include "mixer.h"
+#include "portalfilepicker.h"
 
 struct SoundItem {
     QString id;
     QString fileName;
-    QString group; // "nature" or "noise"
+    QString group; // "nature", "noise", or "custom"
     AudioMixer::NoiseKind noise = AudioMixer::NoiseKind::None;
     bool active = false;
     double volume = 0.6;
     QString error;
+    bool custom = false;
+    QString customName;
+    QString customPath;
 };
 
 class SoundModel : public QAbstractListModel {
@@ -32,6 +36,8 @@ public:
         ActiveRole,
         VolumeRole,
         ErrorRole,
+        CustomRole,
+        IconKeyRole,
     };
 
     explicit SoundModel(QObject *parent = nullptr);
@@ -43,6 +49,8 @@ public:
     std::vector<SoundItem> &items() { return m_items; }
     const std::vector<SoundItem> &items() const { return m_items; }
     int indexOf(const QString &id) const;
+    void appendItem(SoundItem item);
+    void removeRow(int row);
     void notifyRow(int row, const QList<int> &roles = {});
     void notifyAllNames();
 
@@ -133,12 +141,16 @@ public:
     Q_INVOKABLE bool applyPresetByIndex(int index);
     Q_INVOKABLE bool savePreset(const QString &name);
     Q_INVOKABLE void deletePreset(const QString &name);
+    Q_INVOKABLE void pickCustomSound();
+    Q_INVOKABLE bool addCustomSound(const QString &sourcePath);
+    Q_INVOKABLE void removeCustomSound(const QString &id);
     Q_INVOKABLE void retranslate();
 
     QByteArray statusJson() const;
     void saveStateNow();
 
     static QString defaultStatePath();
+    static QString defaultCustomSoundsDir();
     static QString resolveSoundsDirectory(const QString &overrideDir = {});
 
 signals:
@@ -164,8 +176,10 @@ private:
     SoundModel m_model;
     SoundFilterModel m_filterModel;
     AudioMixer m_mixer;
+    PortalFilePicker m_picker;
     QString m_stateFile;
     QString m_soundsDir;
+    QString m_customSoundsDir;
     bool m_playing = false;
     double m_masterVolume = 0.8;
     bool m_autoplay = false;

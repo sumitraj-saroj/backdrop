@@ -8,8 +8,10 @@
     "other": "%Ln sounds active"
   },
   "Active only": "Active only",
+  "Add custom sound": "Add custom sound",
   "Adjust master volume": "Adjust master volume",
   "Adjust selected volume": "Adjust selected volume",
+  "Audio files": "Audio files",
   "Audio output device does not support 44.1 kHz stereo float": "Audio output device does not support 44.1 kHz stereo float",
   "Autoplay on launch": "Autoplay on launch",
   "Brown Noise": "Brown Noise",
@@ -17,7 +19,9 @@
   "Campfire": "Campfire",
   "Campfire Night": "Campfire Night",
   "Cancel timer": "Cancel timer",
+  "Could not copy sound file": "Could not copy sound file",
   "Could not decode sound file": "Could not decode sound file",
+  "Could not open file picker": "Could not open file picker",
   "Could not open sound file": "Could not open sound file",
   "Could not start audio output": "Could not start audio output",
   "Custom minutes": "Custom minutes",
@@ -47,6 +51,7 @@
   "Quit": "Quit",
   "Rain": "Rain",
   "Rainy Cafe": "Rainy Cafe",
+  "Remove custom sound": "Remove custom sound",
   "Save": "Save",
   "Save current mix…": "Save current mix…",
   "Select a sound": "Select a sound",
@@ -63,6 +68,7 @@
   "Switch mix presets": "Switch mix presets",
   "Thunderstorm": "Thunderstorm",
   "Toggle selected sound": "Toggle selected sound",
+  "Unsupported audio file": "Unsupported audio file",
   "White Noise": "White Noise",
   "Wind": "Wind"
 }

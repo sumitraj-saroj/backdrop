@@ -32,6 +32,7 @@ public:
     ~AudioMixer() override;
 
     void registerChannel(const QString &id, const QString &filePath, NoiseKind noise = NoiseKind::None);
+    void removeChannel(const QString &id);
     void setChannelState(const QString &id, bool active, float volume);
     void setMasterVolume(float volume);
     void setPlaying(bool playing, int fadeDurationMs = 180);

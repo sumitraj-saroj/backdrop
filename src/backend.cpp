@@ -9,7 +9,9 @@
 #include <QJsonObject>
 #include <QSaveFile>
 #include <QStandardPaths>
+#include <QUuid>
 #include <algorithm>
+#include <sndfile.h>
 
 SoundModel::SoundModel(QObject *parent) : QAbstractListModel(parent) {
     m_items = {
@@ -40,7 +42,7 @@ QVariant SoundModel::data(const QModelIndex &index, int role) const {
     case IdRole:
         return item.id;
     case NameRole:
-        return translatedName(item.id);
+        return item.custom ? item.customName : translatedName(item.id);
     case GroupRole:
         return item.group;
     case GroupLabelRole:
@@ -51,6 +53,10 @@ QVariant SoundModel::data(const QModelIndex &index, int role) const {
         return item.volume;
     case ErrorRole:
         return item.error;
+    case CustomRole:
+        return item.custom;
+    case IconKeyRole:
+        return item.custom ? QStringLiteral("custom") : item.id;
     default:
         return {};
     }
@@ -65,6 +71,8 @@ QHash<int, QByteArray> SoundModel::roleNames() const {
         {ActiveRole, "active"},
         {VolumeRole, "volume"},
         {ErrorRole, "error"},
+        {CustomRole, "custom"},
+        {IconKeyRole, "iconKey"},
     };
 }
 
@@ -74,6 +82,21 @@ int SoundModel::indexOf(const QString &id) const {
             return static_cast<int>(i);
     }
     return -1;
+}
+
+void SoundModel::appendItem(SoundItem item) {
+    const int row = static_cast<int>(m_items.size());
+    beginInsertRows(QModelIndex(), row, row);
+    m_items.push_back(std::move(item));
+    endInsertRows();
+}
+
+void SoundModel::removeRow(int row) {
+    if (row < 0 || row >= static_cast<int>(m_items.size()))
+        return;
+    beginRemoveRows(QModelIndex(), row, row);
+    m_items.erase(m_items.begin() + row);
+    endRemoveRows();
 }
 
 void SoundModel::notifyRow(int row, const QList<int> &roles) {
@@ -118,8 +141,9 @@ SoundFilterModel::SoundFilterModel(QObject *parent) : QSortFilterProxyModel(pare
 void SoundFilterModel::setActiveOnly(bool enabled) {
     if (m_activeOnly == enabled)
         return;
+    beginFilterChange();
     m_activeOnly = enabled;
-    invalidateFilter();
+    endFilterChange();
 }
 
 bool SoundFilterModel::filterAcceptsRow(int sourceRow, const QModelIndex &sourceParent) const {
@@ -132,13 +156,23 @@ bool SoundFilterModel::filterAcceptsRow(int sourceRow, const QModelIndex &source
 Backend::Backend(const QString &stateFile, const QString &soundsDir, bool enableAudioOutput, QObject *parent)
     : QObject(parent),
       m_mixer(enableAudioOutput, this),
+      m_picker(this),
       m_stateFile(stateFile.isEmpty() ? defaultStatePath() : stateFile),
-      m_soundsDir(resolveSoundsDirectory(soundsDir)) {
+      m_soundsDir(resolveSoundsDirectory(soundsDir)),
+      m_customSoundsDir(stateFile.isEmpty() ? defaultCustomSoundsDir() : QFileInfo(stateFile).absolutePath() + "/custom") {
     m_filterModel.setSourceModel(&m_model);
     for (const auto &item : m_model.items()) {
         const QString fullPath = item.fileName.isEmpty() ? QString() : QDir(m_soundsDir).filePath(item.fileName);
         m_mixer.registerChannel(item.id, fullPath, item.noise);
     }
+
+    connect(&m_picker, &PortalFilePicker::filePicked, this, &Backend::addCustomSound);
+    connect(&m_picker, &PortalFilePicker::errorOccurred, this, [this](const QString &message) {
+        if (m_statusError != message) {
+            m_statusError = message;
+            emit statusErrorChanged();
+        }
+    });
 
     connect(&m_mixer, &AudioMixer::audioError, this, [this](const QString &message) {
         if (m_statusError != message) {
@@ -304,6 +338,101 @@ void Backend::deletePreset(const QString &name) {
     if (m_currentPreset == name)
         m_currentPreset.clear();
     emit presetsChanged();
+    scheduleSave();
+}
+
+void Backend::pickCustomSound() {
+    m_picker.pickAudioFile(tr("Add custom sound"));
+}
+
+bool Backend::addCustomSound(const QString &sourcePath) {
+    const QFileInfo srcInfo(sourcePath);
+    if (!srcInfo.exists() || !srcInfo.isFile()) {
+        m_statusError = tr("Could not open sound file");
+        emit statusErrorChanged();
+        return false;
+    }
+
+    // Validate libsndfile can decode the file before copying it.
+    SF_INFO sfInfo{};
+    const QByteArray encoded = sourcePath.toUtf8();
+    SNDFILE *sf = sf_open(encoded.constData(), SFM_READ, &sfInfo);
+    if (!sf) {
+        m_statusError = tr("Unsupported audio file");
+        emit statusErrorChanged();
+        return false;
+    }
+    sf_close(sf);
+
+    if (!QDir().mkpath(m_customSoundsDir))
+        return false;
+
+    const QString id = QStringLiteral("custom_") + QUuid::createUuid().toString(QUuid::Id128).left(8);
+    const QString ext = srcInfo.suffix().isEmpty() ? QStringLiteral("ogg") : srcInfo.suffix().toLower();
+    const QString destPath = QDir(m_customSoundsDir).filePath(id + "." + ext);
+    if (!QFile::copy(sourcePath, destPath)) {
+        m_statusError = tr("Could not copy sound file");
+        emit statusErrorChanged();
+        return false;
+    }
+
+    SoundItem item;
+    item.id = id;
+    item.group = QStringLiteral("custom");
+    item.custom = true;
+    item.customName = srcInfo.completeBaseName();
+    item.customPath = destPath;
+    item.active = true;
+    item.volume = 0.65;
+
+    m_mixer.registerChannel(item.id, item.customPath, AudioMixer::NoiseKind::None);
+    m_mixer.setChannelState(item.id, true, static_cast<float>(item.volume));
+    m_model.appendItem(std::move(item));
+
+    if (!m_statusError.isEmpty()) {
+        m_statusError.clear();
+        emit statusErrorChanged();
+    }
+    emit activeCountChanged();
+    if (!m_playing) {
+        m_playing = true;
+        m_mixer.setPlaying(true, 180);
+        emit playingChanged();
+    }
+    scheduleSave();
+    return true;
+}
+
+void Backend::removeCustomSound(const QString &id) {
+    const int row = m_model.indexOf(id);
+    if (row < 0)
+        return;
+    const SoundItem item = m_model.items()[static_cast<size_t>(row)];
+    if (!item.custom)
+        return;
+
+    m_mixer.removeChannel(id);
+    m_model.removeRow(row);
+    if (!item.customPath.isEmpty())
+        QFile::remove(item.customPath);
+
+    if (m_soloedSoundId == id) {
+        m_soloedSoundId.clear();
+        m_preSoloActive.clear();
+        emit soloChanged();
+    }
+    if (activeCount() == 0) {
+        if (m_filterModel.activeOnly()) {
+            m_filterModel.setActiveOnly(false);
+            emit activeOnlyChanged();
+        }
+        if (m_playing) {
+            m_playing = false;
+            m_mixer.setPlaying(false, 180);
+            emit playingChanged();
+        }
+    }
+    emit activeCountChanged();
     scheduleSave();
 }
 
@@ -584,6 +713,12 @@ QString Backend::defaultStatePath() {
     return base + "/backdrop/state.json";
 }
 
+QString Backend::defaultCustomSoundsDir() {
+    const QString xdg = qEnvironmentVariable("XDG_DATA_HOME");
+    const QString base = xdg.isEmpty() ? QDir::homePath() + "/.local/share" : xdg;
+    return base + "/backdrop/custom";
+}
+
 QString Backend::resolveSoundsDirectory(const QString &overrideDir) {
     if (!overrideDir.isEmpty())
         return overrideDir;
@@ -625,6 +760,29 @@ void Backend::loadState() {
         m_windowWidth = std::clamp(root["windowWidth"].toInt(), 360, 2000);
     if (root.contains("windowHeight") && root["windowHeight"].isDouble())
         m_windowHeight = std::clamp(root["windowHeight"].toInt(), 420, 2000);
+
+    if (root.contains("customSounds") && root["customSounds"].isArray()) {
+        for (const QJsonValue &val : root["customSounds"].toArray()) {
+            if (!val.isObject())
+                continue;
+            const QJsonObject cObj = val.toObject();
+            const QString id = cObj["id"].toString();
+            const QString name = cObj["name"].toString();
+            const QString path = cObj["path"].toString();
+            if (id.isEmpty() || name.isEmpty() || path.isEmpty() || !QFile::exists(path))
+                continue;
+            SoundItem item;
+            item.id = id;
+            item.group = QStringLiteral("custom");
+            item.custom = true;
+            item.customName = name;
+            item.customPath = path;
+            item.active = cObj["active"].toBool(false);
+            item.volume = std::clamp(cObj["volume"].toDouble(0.65), 0.0, 1.0);
+            m_mixer.registerChannel(item.id, item.customPath, AudioMixer::NoiseKind::None);
+            m_model.appendItem(std::move(item));
+        }
+    }
 
     if (root.contains("sounds") && root["sounds"].isObject()) {
         const QJsonObject soundsObj = root["sounds"].toObject();
@@ -692,6 +850,19 @@ void Backend::saveStateNow() {
         });
     }
 
+    QJsonArray customArr;
+    for (const auto &item : m_model.items()) {
+        if (!item.custom)
+            continue;
+        customArr.append(QJsonObject{
+            {"id", item.id},
+            {"name", item.customName},
+            {"path", item.customPath},
+            {"active", item.active},
+            {"volume", item.volume},
+        });
+    }
+
     const QJsonObject root{
         {"version", 1},
         {"masterVolume", m_masterVolume},
@@ -701,6 +872,7 @@ void Backend::saveStateNow() {
         {"windowHeight", m_windowHeight},
         {"currentPreset", m_currentPreset},
         {"presets", presetsArr},
+        {"customSounds", customArr},
         {"sounds", soundsObj},
     };
 

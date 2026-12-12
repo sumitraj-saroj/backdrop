@@ -99,6 +99,13 @@ void AudioMixer::registerChannel(const QString &id, const QString &filePath, Noi
     m_channels.push_back(std::move(ch));
 }
 
+void AudioMixer::removeChannel(const QString &id) {
+    QMutexLocker lock(&m_mutex);
+    m_channels.erase(std::remove_if(m_channels.begin(), m_channels.end(),
+                                    [&](const Channel &ch) { return ch.id == id; }),
+                     m_channels.end());
+}
+
 void AudioMixer::setChannelState(const QString &id, bool active, float volume) {
     QString errMsg;
     bool errChanged = false;

@@ -16,8 +16,10 @@
     "other": "%Ln أصوات نشطة"
   },
   "Active only": "النشطة فقط",
+  "Add custom sound": "إضافة صوت مخصص",
   "Adjust master volume": "ضبط مستوى الصوت الرئيسي",
   "Adjust selected volume": "ضبط صوت المسار المحدد",
+  "Audio files": "ملفات الصوت",
   "Audio output device does not support 44.1 kHz stereo float": "جهاز إخراج الصوت لا يدعم تنسيق 44.1 كيلوهرتز ستيريو",
   "Autoplay on launch": "تشغيل تلقائي عند الفتح",
   "Brown Noise": "ضوضاء بنية",
@@ -25,7 +27,9 @@
   "Campfire": "نار المخيم",
   "Campfire Night": "ليلة نار المخيم",
   "Cancel timer": "إلغاء المؤقت",
+  "Could not copy sound file": "تعذر نسخ ملف الصوت",
   "Could not decode sound file": "تعذر فك ترميز ملف الصوت",
+  "Could not open file picker": "تعذر فتح منتقي الملفات",
   "Could not open sound file": "تعذر فتح ملف الصوت",
   "Could not start audio output": "تعذر بدء إخراج الصوت",
   "Custom minutes": "دقائق مخصصة",
@@ -55,6 +59,7 @@
   "Quit": "خروج",
   "Rain": "مطر",
   "Rainy Cafe": "مقهى ممطر",
+  "Remove custom sound": "إزالة الصوت المخصص",
   "Save": "حفظ",
   "Save current mix…": "حفظ المزيج الحالي…",
   "Select a sound": "اختيار صوت",
@@ -71,6 +76,7 @@
   "Switch mix presets": "تبديل الإعدادات المسبقة",
   "Thunderstorm": "عاصفة رعدية",
   "Toggle selected sound": "تبديل الصوت المحدد",
+  "Unsupported audio file": "ملف صوتي غير مدعوم",
   "White Noise": "ضوضاء بيضاء",
   "Wind": "رياح"
 }

@@ -23,5 +23,7 @@
         <file alias="icons/menu.svg">icons/menu.svg</file>
         <file alias="icons/dots.svg">icons/dots.svg</file>
         <file alias="icons/clock.svg">icons/clock.svg</file>
+        <file alias="icons/custom.svg">icons/custom.svg</file>
+        <file alias="icons/plus.svg">icons/plus.svg</file>
     </qresource>
 </RCC>

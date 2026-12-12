@@ -359,6 +359,31 @@ private slots:
         QCOMPARE(backend.sounds()->rowCount(), 3);
     }
 
+    void backendCustomSoundsPersistence() {
+        QTemporaryDir dir;
+        const QString statePath = dir.filePath("state.json");
+        const QString soundsDir = QFileInfo(QFINDTESTDATA("../sounds/rain.ogg")).absolutePath();
+        const QString sampleOgg = QFileInfo(QFINDTESTDATA("../sounds/rain.ogg")).absoluteFilePath();
+
+        QString addedId;
+        {
+            Backend backend(statePath, soundsDir, false);
+            QCOMPARE(backend.sounds()->rowCount(), 12);
+            QVERIFY(!backend.addCustomSound("/nonexistent/audio.ogg"));
+            QVERIFY(backend.addCustomSound(sampleOgg));
+            QCOMPARE(backend.sounds()->rowCount(), 13);
+            addedId = backend.sounds()->data(backend.sounds()->index(12, 0), SoundModel::IdRole).toString();
+            QVERIFY(addedId.startsWith("custom_"));
+            backend.saveStateNow();
+        }
+
+        // Custom sound reloads on next launch and can be cleanly removed.
+        Backend restored(statePath, soundsDir, false);
+        QCOMPARE(restored.sounds()->rowCount(), 13);
+        restored.removeCustomSound(addedId);
+        QCOMPARE(restored.sounds()->rowCount(), 12);
+    }
+
     void themeFallsBack() {
         QTemporaryDir dir;
         Theme theme(dir.path());

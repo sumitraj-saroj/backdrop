@@ -95,6 +95,7 @@ ApplicationWindow {
     Shortcut { sequence: "T"; enabled: !win.textInputFocused; onActivated: sleepPopup.opened ? sleepPopup.close() : sleepPopup.open() }
     Shortcut { sequence: "P"; enabled: !win.textInputFocused; onActivated: presetsPopup.opened ? presetsPopup.close() : presetsPopup.open() }
     Shortcut { sequence: "F"; enabled: !win.textInputFocused; onActivated: backend.setActiveOnly(!backend.activeOnly) }
+    Shortcut { sequence: "A"; enabled: !win.textInputFocused; onActivated: backend.pickCustomSound() }
     Shortcut {
         sequence: "S"
         enabled: !win.textInputFocused
@@ -264,6 +265,39 @@ ApplicationWindow {
                 }
 
                 Item {
+                    id: addSoundButton
+                    objectName: "addSoundButton"
+                    anchors.right: menuButton.left
+                    anchors.rightMargin: 4
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 34
+                    height: 34
+                    Accessible.role: Accessible.Button
+                    Accessible.name: qsTr("Add custom sound")
+
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: Math.min(8, theme.radius > 0 ? theme.radius : 8)
+                        color: addSoundHover.containsMouse ? win.hoverSurface : "transparent"
+                    }
+
+                    TintedIcon {
+                        anchors.centerIn: parent
+                        source: "qrc:/icons/plus.svg"
+                        iconSize: 20
+                        color: theme.foreground
+                    }
+
+                    MouseArea {
+                        id: addSoundHover
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: backend.pickCustomSound()
+                    }
+                }
+
+                Item {
                     id: menuButton
                     objectName: "menuButton"
                     anchors.right: parent.right
@@ -348,6 +382,8 @@ ApplicationWindow {
                     required property bool active
                     required property real volume
                     required property string error
+                    required property bool custom
+                    required property string iconKey
 
                     readonly property bool selected: soundGrid.currentIndex === index
                     readonly property bool hovered: tileMouse.containsMouse
@@ -408,6 +444,23 @@ ApplicationWindow {
                             }
                         }
 
+                        // Subtle hover remove button for user-added custom sounds.
+                        ToolButton {
+                            visible: soundTile.custom && (soundTile.hovered || soundTile.selected)
+                            anchors.top: parent.top
+                            anchors.left: parent.left
+                            anchors.topMargin: 4
+                            anchors.leftMargin: 4
+                            width: 26
+                            height: 26
+                            padding: 0
+                            focusPolicy: Qt.NoFocus
+                            text: "×"
+                            font.pixelSize: 14
+                            Accessible.name: qsTr("Remove custom sound")
+                            onClicked: backend.removeCustomSound(soundTile.soundId)
+                        }
+
                         // Circular active halo + centered monochrome line icon.
                         Rectangle {
                             id: iconHalo
@@ -423,7 +476,7 @@ ApplicationWindow {
 
                             TintedIcon {
                                 anchors.centerIn: parent
-                                source: "qrc:/icons/" + soundTile.soundId + ".svg"
+                                source: "qrc:/icons/" + soundTile.iconKey + ".svg"
                                 iconSize: 42
                                 color: soundTile.active ? theme.accent : theme.foreground
                                 opacity: soundTile.active ? 1.0 : 0.85
@@ -842,6 +895,18 @@ ApplicationWindow {
                 flat: true
                 Material.roundedScale: theme.radius
                 focusPolicy: Qt.NoFocus
+                text: qsTr("Add custom sound")
+                onClicked: {
+                    menuPopup.close()
+                    backend.pickCustomSound()
+                }
+            }
+
+            Button {
+                Layout.fillWidth: true
+                flat: true
+                Material.roundedScale: theme.radius
+                focusPolicy: Qt.NoFocus
                 text: qsTr("Sleep timer")
                 onClicked: {
                     menuPopup.close()
@@ -1087,6 +1152,7 @@ ApplicationWindow {
                     { keys: "Enter", action: qsTr("Toggle selected sound") },
                     { keys: "S", action: qsTr("Solo selected sound") },
                     { keys: "F", action: qsTr("Filter active sounds") },
+                    { keys: "A", action: qsTr("Add custom sound") },
                     { keys: "H / L", action: qsTr("Adjust selected volume") },
                     { keys: "+ / -", action: qsTr("Adjust master volume") },
                     { keys: "X", action: qsTr("Stop all sounds") },
