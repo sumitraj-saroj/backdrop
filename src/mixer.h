@@ -71,7 +71,12 @@ private:
         NoiseState noiseR;
     };
 
-    bool loadChannelLocked(Channel &ch);
+    struct DecodedAudio {
+        std::vector<int16_t> pcm;
+        QString error;
+    };
+
+    static DecodedAudio decodeFile(const QString &filePath);
     void ensureSinkStarted();
     void stopSinkIfIdle();
     static float nextNoiseSample(NoiseKind kind, NoiseState &state);

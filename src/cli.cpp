@@ -75,7 +75,7 @@ std::optional<int> handleCliArguments(int argc, char *argv[], const QString &soc
     for (int i = 1; i < argc; ++i) {
         const QString arg = QString::fromLocal8Bit(argv[i]);
         if (arg == "-v" || arg == "--version") {
-            std::printf("backdrop 0.1.0\n");
+            std::printf("backdrop 0.2.0\n");
             return 0;
         }
         if (arg == "-h" || arg == "--help") {
@@ -165,8 +165,14 @@ CliServer::~CliServer() {
 
 void CliServer::handleConnection() {
     while (QLocalSocket *client = m_server.nextPendingConnection()) {
-        connect(client, &QLocalSocket::readyRead, this, [this, client] {
-            const QByteArray cmd = client->readAll().trimmed();
+        auto buffer = std::make_shared<QByteArray>();
+        connect(client, &QLocalSocket::readyRead, this, [this, client, buffer] {
+            buffer->append(client->readAll());
+            const int nl = buffer->indexOf('\n');
+            if (nl < 0)
+                return;
+            const QByteArray cmd = buffer->left(nl).trimmed();
+            buffer->remove(0, nl + 1);
             if (cmd == "toggle")
                 m_backend->togglePlayback();
             else if (cmd == "play")

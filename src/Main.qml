@@ -21,6 +21,7 @@ ApplicationWindow {
 
     readonly property bool rightToLeft: Qt.application.layoutDirection === Qt.RightToLeft
     readonly property bool textInputFocused: presetNameField.activeFocus || customMinutesInput.activeFocus
+    readonly property bool shortcutsEnabled: !textInputFocused && !sleepPopup.opened && !help.opened
 
     // Omarchy-native tonal hierarchy derived live from colors.toml.
     readonly property color tileRestSurface: theme.light
@@ -112,51 +113,51 @@ ApplicationWindow {
         soundGrid.currentIndex = next
     }
 
-    Shortcut { sequence: "?"; enabled: !win.textInputFocused; onActivated: help.opened ? help.close() : help.open() }
-    Shortcut { sequence: "Q"; enabled: !win.textInputFocused; onActivated: Qt.quit() }
-    Shortcut { sequence: "Space"; enabled: !win.textInputFocused; onActivated: backend.togglePlayback() }
-    Shortcut { sequence: "X"; enabled: !win.textInputFocused; onActivated: backend.stopAll() }
-    Shortcut { sequence: "T"; enabled: !win.textInputFocused; onActivated: sleepPopup.opened ? sleepPopup.close() : sleepPopup.open() }
-    Shortcut { sequence: "P"; enabled: !win.textInputFocused; onActivated: presetsPopup.opened ? presetsPopup.close() : presetsPopup.open() }
-    Shortcut { sequence: "F"; enabled: !win.textInputFocused; onActivated: backend.setActiveOnly(!backend.activeOnly) }
-    Shortcut { sequence: "A"; enabled: !win.textInputFocused; onActivated: backend.pickCustomSound() }
+    Shortcut { sequence: "?"; enabled: !win.textInputFocused && !sleepPopup.opened; onActivated: help.opened ? help.close() : help.open() }
+    Shortcut { sequence: "Q"; enabled: win.shortcutsEnabled; onActivated: Qt.quit() }
+    Shortcut { sequence: "Space"; enabled: win.shortcutsEnabled; onActivated: backend.togglePlayback() }
+    Shortcut { sequence: "X"; enabled: win.shortcutsEnabled; onActivated: backend.stopAll() }
+    Shortcut { sequence: "T"; enabled: !win.textInputFocused && !help.opened; onActivated: sleepPopup.opened ? sleepPopup.close() : sleepPopup.open() }
+    Shortcut { sequence: "P"; enabled: win.shortcutsEnabled; onActivated: presetsPopup.opened ? presetsPopup.close() : presetsPopup.open() }
+    Shortcut { sequence: "F"; enabled: win.shortcutsEnabled; onActivated: backend.setActiveOnly(!backend.activeOnly) }
+    Shortcut { sequence: "A"; enabled: win.shortcutsEnabled; onActivated: backend.pickCustomSound() }
     Shortcut {
         sequence: "S"
-        enabled: !win.textInputFocused
+        enabled: win.shortcutsEnabled
         onActivated: {
             const id = win.selectedSoundId()
             if (id.length > 0)
                 backend.soloSound(id)
         }
     }
-    Shortcut { sequence: "Right"; enabled: !win.textInputFocused; onActivated: win.moveSelection(win.rightToLeft ? -1 : 1) }
-    Shortcut { sequence: "Left"; enabled: !win.textInputFocused; onActivated: win.moveSelection(win.rightToLeft ? 1 : -1) }
-    Shortcut { sequence: "Down"; enabled: !win.textInputFocused; onActivated: win.moveSelection(soundGrid.columns) }
-    Shortcut { sequence: "Up"; enabled: !win.textInputFocused; onActivated: win.moveSelection(-soundGrid.columns) }
-    Shortcut { sequence: "J"; enabled: !win.textInputFocused; onActivated: win.moveSelection(1) }
-    Shortcut { sequence: "K"; enabled: !win.textInputFocused; onActivated: win.moveSelection(-1) }
-    Shortcut { sequence: "H"; enabled: !win.textInputFocused; onActivated: win.adjustSelectedVolume(-0.05) }
-    Shortcut { sequence: "L"; enabled: !win.textInputFocused; onActivated: win.adjustSelectedVolume(0.05) }
+    Shortcut { sequence: "Right"; enabled: win.shortcutsEnabled; onActivated: win.moveSelection(win.rightToLeft ? -1 : 1) }
+    Shortcut { sequence: "Left"; enabled: win.shortcutsEnabled; onActivated: win.moveSelection(win.rightToLeft ? 1 : -1) }
+    Shortcut { sequence: "Down"; enabled: win.shortcutsEnabled; onActivated: win.moveSelection(soundGrid.columns) }
+    Shortcut { sequence: "Up"; enabled: win.shortcutsEnabled; onActivated: win.moveSelection(-soundGrid.columns) }
+    Shortcut { sequence: "J"; enabled: win.shortcutsEnabled; onActivated: win.moveSelection(1) }
+    Shortcut { sequence: "K"; enabled: win.shortcutsEnabled; onActivated: win.moveSelection(-1) }
+    Shortcut { sequence: "H"; enabled: win.shortcutsEnabled; onActivated: win.adjustSelectedVolume(-0.05) }
+    Shortcut { sequence: "L"; enabled: win.shortcutsEnabled; onActivated: win.adjustSelectedVolume(0.05) }
     Shortcut {
         sequences: ["Return", "Enter"]
-        enabled: !win.textInputFocused
+        enabled: win.shortcutsEnabled
         onActivated: {
             const id = win.selectedSoundId()
             if (id.length > 0)
                 backend.toggleSound(id)
         }
     }
-    Shortcut { sequences: ["+", "="]; enabled: !win.textInputFocused; onActivated: backend.setMasterVolume(backend.masterVolume + 0.05) }
-    Shortcut { sequence: "-"; enabled: !win.textInputFocused; onActivated: backend.setMasterVolume(backend.masterVolume - 0.05) }
-    Shortcut { sequence: "1"; enabled: !win.textInputFocused; onActivated: backend.applyPresetByIndex(0) }
-    Shortcut { sequence: "2"; enabled: !win.textInputFocused; onActivated: backend.applyPresetByIndex(1) }
-    Shortcut { sequence: "3"; enabled: !win.textInputFocused; onActivated: backend.applyPresetByIndex(2) }
-    Shortcut { sequence: "4"; enabled: !win.textInputFocused; onActivated: backend.applyPresetByIndex(3) }
-    Shortcut { sequence: "5"; enabled: !win.textInputFocused; onActivated: backend.applyPresetByIndex(4) }
-    Shortcut { sequence: "6"; enabled: !win.textInputFocused; onActivated: backend.applyPresetByIndex(5) }
-    Shortcut { sequence: "7"; enabled: !win.textInputFocused; onActivated: backend.applyPresetByIndex(6) }
-    Shortcut { sequence: "8"; enabled: !win.textInputFocused; onActivated: backend.applyPresetByIndex(7) }
-    Shortcut { sequence: "9"; enabled: !win.textInputFocused; onActivated: backend.applyPresetByIndex(8) }
+    Shortcut { sequences: ["+", "="]; enabled: win.shortcutsEnabled; onActivated: backend.setMasterVolume(backend.masterVolume + 0.05) }
+    Shortcut { sequence: "-"; enabled: win.shortcutsEnabled; onActivated: backend.setMasterVolume(backend.masterVolume - 0.05) }
+    Shortcut { sequence: "1"; enabled: win.shortcutsEnabled; onActivated: backend.applyPresetByIndex(0) }
+    Shortcut { sequence: "2"; enabled: win.shortcutsEnabled; onActivated: backend.applyPresetByIndex(1) }
+    Shortcut { sequence: "3"; enabled: win.shortcutsEnabled; onActivated: backend.applyPresetByIndex(2) }
+    Shortcut { sequence: "4"; enabled: win.shortcutsEnabled; onActivated: backend.applyPresetByIndex(3) }
+    Shortcut { sequence: "5"; enabled: win.shortcutsEnabled; onActivated: backend.applyPresetByIndex(4) }
+    Shortcut { sequence: "6"; enabled: win.shortcutsEnabled; onActivated: backend.applyPresetByIndex(5) }
+    Shortcut { sequence: "7"; enabled: win.shortcutsEnabled; onActivated: backend.applyPresetByIndex(6) }
+    Shortcut { sequence: "8"; enabled: win.shortcutsEnabled; onActivated: backend.applyPresetByIndex(7) }
+    Shortcut { sequence: "9"; enabled: win.shortcutsEnabled; onActivated: backend.applyPresetByIndex(8) }
 
     component TintedIcon: Item {
         id: iconRoot
@@ -638,7 +639,10 @@ ApplicationWindow {
                                     color: win.inactiveTrack
 
                                     Rectangle {
-                                        width: tileSlider.visualPosition * parent.width
+                                        x: win.rightToLeft ? tileSlider.visualPosition * parent.width : 0
+                                        width: win.rightToLeft
+                                            ? (1.0 - tileSlider.visualPosition) * parent.width
+                                            : tileSlider.visualPosition * parent.width
                                         height: parent.height
                                         radius: 2.5
                                         color: soundTile.active ? theme.accent : win.inactiveFill
@@ -767,7 +771,10 @@ ApplicationWindow {
                                     color: win.inactiveTrack
 
                                     Rectangle {
-                                        width: inlineMasterSlider.visualPosition * parent.width
+                                        x: win.rightToLeft ? inlineMasterSlider.visualPosition * parent.width : 0
+                                        width: win.rightToLeft
+                                            ? (1.0 - inlineMasterSlider.visualPosition) * parent.width
+                                            : inlineMasterSlider.visualPosition * parent.width
                                         height: parent.height
                                         radius: 2
                                         color: theme.accent
@@ -1068,7 +1075,9 @@ ApplicationWindow {
                         height: 14
                         radius: 7
                         anchors.verticalCenter: parent.verticalCenter
-                        x: toggleRow.checked ? parent.width - width - 2 : 2
+                        x: win.rightToLeft
+                            ? (toggleRow.checked ? 2 : parent.width - width - 2)
+                            : (toggleRow.checked ? parent.width - width - 2 : 2)
                         color: toggleRow.checked ? theme.accentForeground : theme.foreground
                         opacity: toggleRow.checked ? 1.0 : 0.75
 
@@ -1413,7 +1422,10 @@ ApplicationWindow {
                                 anchors.fill: parent
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
-                                onClicked: sleepPopup.customMinutes = Math.max(1, sleepPopup.customMinutes - 5)
+                                onClicked: {
+                                    sleepPopup.customMinutes = Math.max(1, sleepPopup.customMinutes - 5)
+                                    customMinutesInput.text = String(sleepPopup.customMinutes)
+                                }
                             }
                         }
 
@@ -1461,7 +1473,10 @@ ApplicationWindow {
                                 anchors.fill: parent
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
-                                onClicked: sleepPopup.customMinutes = Math.min(480, sleepPopup.customMinutes + 5)
+                                onClicked: {
+                                    sleepPopup.customMinutes = Math.min(480, sleepPopup.customMinutes + 5)
+                                    customMinutesInput.text = String(sleepPopup.customMinutes)
+                                }
                             }
                         }
                     }

@@ -374,6 +374,11 @@ private slots:
             QCOMPARE(backend.sounds()->rowCount(), 13);
             addedId = backend.sounds()->data(backend.sounds()->index(12, 0), SoundModel::IdRole).toString();
             QVERIFY(addedId.startsWith("custom_"));
+            // Custom sound displays its human name (not raw custom_<hex> ID) in summary & JSON.
+            QCOMPARE(backend.activeSummary(), QString("rain"));
+            QVERIFY(!backend.statusJson().contains("custom_name_leak"));
+            const QJsonObject st = QJsonDocument::fromJson(backend.statusJson()).object();
+            QCOMPARE(st["activeSounds"].toArray().first().toObject()["name"].toString(), QString("rain"));
             backend.saveStateNow();
         }
 

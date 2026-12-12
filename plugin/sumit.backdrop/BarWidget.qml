@@ -52,8 +52,9 @@ BarWidget {
       timerLabel = formatTimer(sleepSeconds)
       const names = []
       if (Array.isArray(obj.activeSounds)) {
-        for (let i = 0; i < obj.activeSounds.length; ++i) {
-          const n = plainText(obj.activeSounds[i].name)
+        const limit = Math.min(obj.activeSounds.length, 16)
+        for (let i = 0; i < limit; ++i) {
+          const n = plainText(obj.activeSounds[i].name).slice(0, 48)
           if (n.length > 0)
             names.push(n)
         }
@@ -71,6 +72,8 @@ BarWidget {
   }
 
   function runAction(args) {
+    if (actionProc.running)
+      return
     actionProc.command = args
     actionProc.running = true
   }

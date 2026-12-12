@@ -15,18 +15,18 @@
 
 SoundModel::SoundModel(QObject *parent) : QAbstractListModel(parent) {
     m_items = {
-        {"rain", "rain.ogg", "nature", AudioMixer::NoiseKind::None, false, 0.65, {}},
-        {"thunderstorm", "thunderstorm.ogg", "nature", AudioMixer::NoiseKind::None, false, 0.55, {}},
-        {"wind", "wind.ogg", "nature", AudioMixer::NoiseKind::None, false, 0.55, {}},
-        {"ocean", "ocean.ogg", "nature", AudioMixer::NoiseKind::None, false, 0.60, {}},
-        {"forest", "forest.ogg", "nature", AudioMixer::NoiseKind::None, false, 0.55, {}},
-        {"campfire", "campfire.ogg", "nature", AudioMixer::NoiseKind::None, false, 0.60, {}},
-        {"cafe", "cafe.ogg", "nature", AudioMixer::NoiseKind::None, false, 0.50, {}},
-        {"crickets", "crickets.ogg", "nature", AudioMixer::NoiseKind::None, false, 0.50, {}},
-        {"river", "river.ogg", "nature", AudioMixer::NoiseKind::None, false, 0.60, {}},
-        {"white_noise", {}, "noise", AudioMixer::NoiseKind::White, false, 0.45, {}},
-        {"pink_noise", {}, "noise", AudioMixer::NoiseKind::Pink, false, 0.50, {}},
-        {"brown_noise", {}, "noise", AudioMixer::NoiseKind::Brown, false, 0.55, {}},
+        {"rain", "rain.ogg", "nature", AudioMixer::NoiseKind::None, false, 0.65, {}, false, {}, {}},
+        {"thunderstorm", "thunderstorm.ogg", "nature", AudioMixer::NoiseKind::None, false, 0.55, {}, false, {}, {}},
+        {"wind", "wind.ogg", "nature", AudioMixer::NoiseKind::None, false, 0.55, {}, false, {}, {}},
+        {"ocean", "ocean.ogg", "nature", AudioMixer::NoiseKind::None, false, 0.60, {}, false, {}, {}},
+        {"forest", "forest.ogg", "nature", AudioMixer::NoiseKind::None, false, 0.55, {}, false, {}, {}},
+        {"campfire", "campfire.ogg", "nature", AudioMixer::NoiseKind::None, false, 0.60, {}, false, {}, {}},
+        {"cafe", "cafe.ogg", "nature", AudioMixer::NoiseKind::None, false, 0.50, {}, false, {}, {}},
+        {"crickets", "crickets.ogg", "nature", AudioMixer::NoiseKind::None, false, 0.50, {}, false, {}, {}},
+        {"river", "river.ogg", "nature", AudioMixer::NoiseKind::None, false, 0.60, {}, false, {}, {}},
+        {"white_noise", {}, "noise", AudioMixer::NoiseKind::White, false, 0.45, {}, false, {}, {}},
+        {"pink_noise", {}, "noise", AudioMixer::NoiseKind::Pink, false, 0.50, {}, false, {}, {}},
+        {"brown_noise", {}, "noise", AudioMixer::NoiseKind::Brown, false, 0.55, {}, false, {}, {}},
     };
 }
 
@@ -235,7 +235,7 @@ QString Backend::activeSummary() const {
     QStringList names;
     for (const auto &item : m_model.items()) {
         if (item.active)
-            names << SoundModel::translatedName(item.id);
+            names << (item.custom ? item.customName : SoundModel::translatedName(item.id));
     }
     return names.join(", ");
 }
@@ -278,6 +278,11 @@ bool Backend::applyPreset(const QString &name) {
             m_model.notifyRow(static_cast<int>(i), {SoundModel::ActiveRole, SoundModel::VolumeRole});
         }
 
+        if (!m_soloedSoundId.isEmpty()) {
+            m_soloedSoundId.clear();
+            m_preSoloActive.clear();
+            emit soloChanged();
+        }
         m_currentPreset = preset.name;
         emit activeCountChanged();
         emit presetsChanged();
@@ -392,6 +397,15 @@ bool Backend::addCustomSound(const QString &sourcePath) {
     if (!m_statusError.isEmpty()) {
         m_statusError.clear();
         emit statusErrorChanged();
+    }
+    if (!m_soloedSoundId.isEmpty()) {
+        m_soloedSoundId.clear();
+        m_preSoloActive.clear();
+        emit soloChanged();
+    }
+    if (!m_currentPreset.isEmpty()) {
+        m_currentPreset.clear();
+        emit presetsChanged();
     }
     emit activeCountChanged();
     if (!m_playing) {
@@ -564,10 +578,16 @@ void Backend::soloSound(const QString &id) {
         m_preSoloActive.clear();
         emit soloChanged();
         emit activeCountChanged();
-        if (activeCount() == 0 && m_playing) {
-            m_playing = false;
-            m_mixer.setPlaying(false, 180);
-            emit playingChanged();
+        if (activeCount() == 0) {
+            if (m_filterModel.activeOnly()) {
+                m_filterModel.setActiveOnly(false);
+                emit activeOnlyChanged();
+            }
+            if (m_playing) {
+                m_playing = false;
+                m_mixer.setPlaying(false, 180);
+                emit playingChanged();
+            }
         }
         scheduleSave();
         return;
@@ -581,6 +601,10 @@ void Backend::soloSound(const QString &id) {
         }
     }
 
+    if (!m_currentPreset.isEmpty()) {
+        m_currentPreset.clear();
+        emit presetsChanged();
+    }
     m_soloedSoundId = id;
     for (size_t i = 0; i < m_model.items().size(); ++i) {
         auto &item = m_model.items()[i];
@@ -689,7 +713,7 @@ QByteArray Backend::statusJson() const {
         if (item.active) {
             active.append(QJsonObject{
                 {"id", item.id},
-                {"name", SoundModel::translatedName(item.id)},
+                {"name", item.custom ? item.customName : SoundModel::translatedName(item.id)},
                 {"volume", item.volume},
             });
         }
