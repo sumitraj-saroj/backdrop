@@ -1,0 +1,50 @@
+{
+  // Ready-to-use Omarchy menu extension for Backdrop.
+  // Copy these entries into ~/.config/omarchy/extensions/omarchy-menu.jsonc
+  // (it hot-reloads on save).
+  "backdrop": {
+    "icon": "󱑽",
+    "label": "Backdrop",
+    "description": "Ambient sound mixer"
+  },
+  "backdrop.open": {
+    "icon": "󱑽",
+    "label": "Open Backdrop",
+    "action": "uwsm-app -- backdrop"
+  },
+  "backdrop.toggle": {
+    "icon": "󰐎",
+    "label": "Play / Pause",
+    "action": "backdrop --toggle"
+  },
+  "backdrop.stop": {
+    "icon": "󰓛",
+    "label": "Stop All Sounds",
+    "action": "backdrop --stop"
+  },
+  "backdrop.next-preset": {
+    "icon": "󰒭",
+    "label": "Next Preset",
+    "action": "backdrop --preset-next"
+  },
+  "backdrop.prev-preset": {
+    "icon": "󰒮",
+    "label": "Previous Preset",
+    "action": "backdrop --preset-prev"
+  },
+  "backdrop.random": {
+    "icon": "󰒟",
+    "label": "Surprise Me",
+    "action": "backdrop --random"
+  },
+  "backdrop.focus": {
+    "icon": "󰔟",
+    "label": "Start Focus Session",
+    "action": "backdrop --focus start"
+  },
+  "backdrop.mini": {
+    "icon": "󰖯",
+    "label": "Toggle Mini Mode",
+    "action": "backdrop --mini"
+  }
+}

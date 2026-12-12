@@ -1245,6 +1245,172 @@ private slots:
         QCOMPARE(restored.wakeHour(), 6);
         QCOMPARE(restored.wakeMinute(), 45);
     }
+
+    void windowAwarePresetsAndHyprlandActiveWindowEvents() {
+        QTemporaryDir dir;
+        const QString hyprctlPath = dir.filePath("hyprctl");
+        QVERIFY(write(hyprctlPath,
+                      "#!/bin/sh\n"
+                      "if [ \"$2\" = \"activewindow\" ]; then\n"
+                      "  printf '{\"class\":\"code\",\"title\":\"main.cpp\"}\\n'\n"
+                      "else\n"
+                      "  printf '{\"int\":8}\\n'\n"
+                      "fi\n"));
+        QVERIFY(QFile::setPermissions(hyprctlPath,
+                                      QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner));
+
+        const QString eventSock = dir.filePath("socket2.sock");
+        QLocalServer hyprServer;
+        QVERIFY(hyprServer.listen(eventSock));
+        QLocalSocket *serverSide = nullptr;
+        QObject::connect(&hyprServer, &QLocalServer::newConnection, &hyprServer, [&] {
+            serverSide = hyprServer.nextPendingConnection();
+        });
+
+        const QString statePath = dir.filePath("state.json");
+        const QString soundsDir = QFileInfo(QFINDTESTDATA("../sounds/rain.ogg")).absolutePath();
+        {
+            Theme theme(dir.filePath("omarchy"), nullptr, hyprctlPath, eventSock);
+            QTRY_VERIFY(serverSide != nullptr);
+
+            Backend backend(statePath, soundsDir, false);
+            QVERIFY(!backend.windowRulesEnabled());
+            QVERIFY(backend.windowRules().isEmpty());
+
+            QObject::connect(&theme, &Theme::activeWindowClassChanged, &backend, &Backend::handleActiveWindowClass);
+            QObject::connect(&backend, &Backend::windowRulesChanged, &theme, [&] {
+                theme.setWatchActiveWindow(backend.windowRulesEnabled());
+            });
+
+            QVERIFY(backend.addWindowRule("code", "Deep Focus"));
+            QVERIFY(backend.addWindowRule("firefox", "Rainy Cafe"));
+            QCOMPARE(backend.windowRules().size(), 2);
+
+            // Disabled: activewindow events do not switch presets.
+            serverSide->write("activewindow>>firefox,Docs\n");
+            serverSide->flush();
+            QTRY_COMPARE(theme.activeWindowClass(), QString("firefox"));
+            QVERIFY(backend.currentPreset().isEmpty());
+
+            // Enabling queries hyprctl -j activewindow ("code") and applies matching preset.
+            backend.setWindowRulesEnabled(true);
+            QTRY_COMPARE(theme.activeWindowClass(), QString("code"));
+            QCOMPARE(backend.currentPreset(), QString("Deep Focus"));
+
+            // Subsequent socket2 activewindow event switches to matching rule.
+            serverSide->write("activewindow>>firefox,Reading,Extra\n");
+            serverSide->flush();
+            QTRY_COMPARE(theme.activeWindowClass(), QString("firefox"));
+            QCOMPARE(backend.currentPreset(), QString("Rainy Cafe"));
+
+            // Unmatched window leaves current preset unchanged.
+            serverSide->write("activewindow>>kitty,zsh\n");
+            serverSide->flush();
+            QTRY_COMPARE(theme.activeWindowClass(), QString("kitty"));
+            QCOMPARE(backend.currentPreset(), QString("Rainy Cafe"));
+
+            backend.removeWindowRule("firefox");
+            QCOMPARE(backend.windowRules().size(), 1);
+            backend.saveStateNow();
+        }
+
+        Backend restored(statePath, soundsDir, false);
+        QVERIFY(restored.windowRulesEnabled());
+        QCOMPARE(restored.windowRules().size(), 1);
+        QCOMPARE(restored.windowRules().first().toMap()["windowClass"].toString(), QString("code"));
+        QCOMPARE(restored.windowRules().first().toMap()["presetName"].toString(), QString("Deep Focus"));
+    }
+
+    void lockAndSleepAwarenessPausesAndResumes() {
+        QTemporaryDir dir;
+        const QString statePath = dir.filePath("state.json");
+        const QString soundsDir = QFileInfo(QFINDTESTDATA("../sounds/rain.ogg")).absolutePath();
+
+        {
+            Backend backend(statePath, soundsDir, false);
+            QVERIFY(!backend.pauseOnLock());
+            backend.toggleSound("rain");
+            QVERIFY(backend.playing());
+
+            // Off by default: lock events do nothing.
+            backend.lockMonitor()->handleLock();
+            QVERIFY(backend.playing());
+
+            backend.setPauseOnLock(true);
+            QVERIFY(backend.pauseOnLock());
+
+            // Lock pauses, unlock resumes.
+            backend.lockMonitor()->handleLock();
+            QVERIFY(!backend.playing());
+            backend.lockMonitor()->handleUnlock();
+            QVERIFY(backend.playing());
+
+            // PrepareForSleep pauses and resumes.
+            backend.lockMonitor()->handlePrepareForSleep(true);
+            QVERIFY(!backend.playing());
+            backend.lockMonitor()->handlePrepareForSleep(false);
+            QVERIFY(backend.playing());
+
+            // LockedHint property change pauses and resumes.
+            backend.lockMonitor()->handleLockedHint(true);
+            QVERIFY(!backend.playing());
+            backend.lockMonitor()->handleLockedHint(false);
+            QVERIFY(backend.playing());
+
+            // If user already paused before lock, unlock must stay paused.
+            backend.pause();
+            QVERIFY(!backend.playing());
+            backend.lockMonitor()->handleLock();
+            backend.lockMonitor()->handleUnlock();
+            QVERIFY(!backend.playing());
+
+            backend.saveStateNow();
+        }
+
+        Backend restored(statePath, soundsDir, false);
+        QVERIFY(restored.pauseOnLock());
+    }
+
+    void presetNextAndPrevCyclingAndCli() {
+        QTemporaryDir dir;
+        const QString soundsDir = QFileInfo(QFINDTESTDATA("../sounds/rain.ogg")).absolutePath();
+        Backend backend(dir.filePath("state.json"), soundsDir, false);
+        QVERIFY(backend.presets().size() >= 4);
+
+        const QString first = backend.presets().first().toMap()["name"].toString();
+        const QString second = backend.presets().at(1).toMap()["name"].toString();
+        const QString last = backend.presets().last().toMap()["name"].toString();
+
+        // From no active preset: next -> first, prev from first -> wraps to last.
+        QVERIFY(backend.applyNextPreset());
+        QCOMPARE(backend.currentPreset(), first);
+        QVERIFY(backend.applyPreviousPreset());
+        QCOMPARE(backend.currentPreset(), last);
+        QVERIFY(backend.applyNextPreset());
+        QCOMPARE(backend.currentPreset(), first);
+
+        // CLI IPC supports preset-next and preset-prev.
+        const QString sockName = dir.filePath("preset-cycle.sock");
+        CliServer server(&backend, sockName);
+        QVERIFY(server.isListening());
+
+        auto sendIpc = [&](const QByteArray &cmd, QJsonObject &out) {
+            QLocalSocket client;
+            client.connectToServer(sockName);
+            QTRY_COMPARE(client.state(), QLocalSocket::ConnectedState);
+            client.write(cmd + "\n");
+            client.flush();
+            QTRY_VERIFY(client.bytesAvailable() > 0);
+            out = QJsonDocument::fromJson(client.readAll()).object();
+        };
+
+        QJsonObject nextReply;
+        sendIpc("preset-next", nextReply);
+        QCOMPARE(nextReply["currentPreset"].toString(), second);
+        QJsonObject prevReply;
+        sendIpc("preset-prev", prevReply);
+        QCOMPARE(prevReply["currentPreset"].toString(), first);
+    }
 };
 
 QTEST_MAIN(BackdropTests)

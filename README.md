@@ -12,7 +12,8 @@ A calm, lightweight ambient sound mixer built for [Omarchy](https://omarchy.org/
 - **Live Omarchy language**: follows `~/.config/omarchy/language` with English (`en`), Danish (`da`), and Arabic (`ar`, full RTL mirroring).
 - **Sleep & focus**: sleep timer (15–60 min + custom minutes) with optional **Gentle fade** (30–60 min gradual attenuation), dark **Sleep mode** (`N`) with optional **Wake me** fade-in alarm, configurable **Focus sessions** (`O` / `--focus start|stop|status`) with preset switching, chime, and desktop notifications, and a **Breathing guide** (`B`) for 4-7-8 and Box breathing.
 - **MPRIS2 integration**: exposes `org.mpris.MediaPlayer2.backdrop` so media keys and the Omarchy bar can pause/resume and display the active mix.
-- **CLI control**: `backdrop --toggle`, `--play`, `--pause`, `--stop`, `--preset NAME`, `--random`, `--import STR`, `--timer MIN`, `--focus start|stop|status`, `--volume VAL`, `--mini`, `--raise`, `--quit`, `--status [--json]`, `--version`.
+- **CLI control**: `backdrop --toggle`, `--play`, `--pause`, `--stop`, `--preset NAME`, `--preset-next`, `--preset-prev`, `--random`, `--import STR`, `--timer MIN`, `--focus start|stop|status`, `--volume VAL`, `--mini`, `--raise`, `--quit`, `--status [--json]`, `--version`.
+- **Omarchy & Hyprland integration**: optional **Window-aware presets** (listens to Hyprland's `.socket2.sock` `activewindow>>` events to switch presets automatically per focused window class), optional **Pause on screen lock** (event-driven `org.freedesktop.login1` D-Bus listener that pauses on lock/sleep and resumes on unlock), an Omarchy bar widget plugin, and a ready-to-use Omarchy menu extension snippet (`share/omarchy-menu.jsonc`).
 - **Look and feel**: subtle per-sound accent animations (scaled by volume, paused when hidden/paused or when **Reduce motion** is enabled), compact **Mini mode** (`M` / `--mini`), favorite pinned presets, recent mixes, and ~1 second smooth preset crossfades.
 - **Living sound**: optional **Drift mode** (gently wanders active volumes within ±10%), optional **Random one-shots** (distant thunder, bird call, cricket burst with intensity & per-event toggles), **Surprise me** (`R` / `--random`), and clipboard mix sharing (`backdrop://...` export/import & `--import`).
 - **Audio controls**: collapsible per-tile **Pan** (`L`/`R`) and **Distance** (low-pass) controls, global **Warmth** tone filter in the master volume popover, and optional **MPRIS2 ducking** (smoothly lowers Backdrop while another media player plays over D-Bus).
@@ -80,7 +81,16 @@ Dependencies on Arch / Omarchy (all pre-installed on Omarchy):
 omarchy plugin enable sumit.backdrop
 ```
 
-The bar widget shows live playback status and sleep timer countdown, lets you left-click to toggle playback, right-click to open Backdrop, and scroll to adjust master volume.
+The bar widget shows live playback status, sleep timer countdown, and focus-session stage:
+- **Left-click**: Play / pause
+- **Middle-click**: Stop and clear all active sounds (`--stop`)
+- **Right-click**: Show and focus Backdrop (`--raise`)
+- **Scroll**: Adjust master volume (`--volume +5` / `-5`)
+- **Shift + Scroll**: Cycle saved presets (`--preset-next` / `--preset-prev`)
+
+### Omarchy Menu Extension
+
+A ready-to-use menu extension snippet is included at [`share/omarchy-menu.jsonc`](share/omarchy-menu.jsonc). Merge its entries into `~/.config/omarchy/extensions/omarchy-menu.jsonc` (it hot-reloads on save) to control Backdrop directly from the Omarchy menu (`Super+Alt+Space`).
 
 ### Run from Source
 
