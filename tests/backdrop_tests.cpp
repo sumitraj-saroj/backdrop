@@ -14,6 +14,8 @@
 #include <QtTest>
 
 #include "backend.h"
+#include "cli.h"
+#include "mixer.h"
 #include "theme.h"
 #include "translator.h"
 
@@ -169,10 +171,126 @@ class BackdropTests : public QObject {
 private slots:
     void initTestCase() { QQuickStyle::setStyle("Material"); }
 
-    void primaryActionCounts() {
-        Backend backend;
-        backend.primaryAction();
-        QCOMPARE(backend.count(), 1);
+    void backendStatePersistenceAndRecovery() {
+        QTemporaryDir dir;
+        const QString statePath = dir.filePath("state.json");
+        const QString soundsDir = QFileInfo(QFINDTESTDATA("../sounds/rain.ogg")).absolutePath();
+
+        {
+            Backend backend(statePath, soundsDir, false);
+            QCOMPARE(backend.sounds()->rowCount(), 12);
+            QVERIFY(!backend.playing());
+            QCOMPARE(backend.activeCount(), 0);
+
+            backend.toggleSound("rain");
+            backend.toggleSound("brown_noise");
+            backend.setSoundVolume("rain", 0.42);
+            backend.setMasterVolume(0.75);
+            backend.setWindowSize(500, 700);
+            backend.saveStateNow();
+
+            QVERIFY(backend.playing());
+            QCOMPARE(backend.activeCount(), 2);
+        }
+
+        // Restores mix paused by default when autoplay is false.
+        {
+            Backend restored(statePath, soundsDir, false);
+            QVERIFY(!restored.playing());
+            QCOMPARE(restored.activeCount(), 2);
+            QCOMPARE(restored.masterVolume(), 0.75);
+            QCOMPARE(restored.windowWidth(), 500);
+            QCOMPARE(restored.windowHeight(), 700);
+            restored.setAutoplay(true);
+            restored.saveStateNow();
+        }
+
+        // Starts playing automatically when autoplay is enabled.
+        {
+            Backend autoplayed(statePath, soundsDir, false);
+            QVERIFY(autoplayed.autoplay());
+            QVERIFY(autoplayed.playing());
+            QCOMPARE(autoplayed.activeCount(), 2);
+        }
+
+        // Corrupt JSON falls back cleanly without crashing.
+        QVERIFY(write(statePath, "{not valid json!!!"));
+        Backend recovered(statePath, soundsDir, false);
+        QVERIFY(!recovered.playing());
+        QCOMPARE(recovered.activeCount(), 0);
+        QCOMPARE(recovered.masterVolume(), 0.8);
+    }
+
+    void backendSleepTimerAndStopAll() {
+        QTemporaryDir dir;
+        const QString soundsDir = QFileInfo(QFINDTESTDATA("../sounds/rain.ogg")).absolutePath();
+        Backend backend(dir.filePath("state.json"), soundsDir, false);
+
+        backend.startSleepTimer(15);
+        QVERIFY(backend.sleepTimerActive());
+        QCOMPARE(backend.sleepRemainingSeconds(), 15 * 60);
+        QVERIFY(backend.playing());
+        QCOMPARE(backend.activeCount(), 1);
+
+        backend.stopAll();
+        QVERIFY(!backend.sleepTimerActive());
+        QVERIFY(!backend.playing());
+        QCOMPARE(backend.activeCount(), 0);
+    }
+
+    void mixerRendersNoiseLoopsAndFades() {
+        const QString rainPath = QFileInfo(QFINDTESTDATA("../sounds/rain.ogg")).absoluteFilePath();
+        AudioMixer mixer(false);
+        mixer.registerChannel("rain", rainPath, AudioMixer::NoiseKind::None);
+        mixer.registerChannel("missing", "/nonexistent/backdrop_missing.ogg", AudioMixer::NoiseKind::None);
+        mixer.registerChannel("pink", {}, AudioMixer::NoiseKind::Pink);
+        mixer.setMasterVolume(0.8f);
+
+        // Missing file reports error cleanly without crashing.
+        mixer.setChannelState("missing", true, 0.5f);
+        QVERIFY(!mixer.channelError("missing").isEmpty());
+
+        // Real Ogg Vorbis + real-time Pink noise mix with smooth fade-in.
+        mixer.setChannelState("rain", true, 0.6f);
+        mixer.setChannelState("pink", true, 0.4f);
+        QVERIFY(mixer.channelError("rain").isEmpty());
+        mixer.setPlaying(true, 50);
+
+        std::vector<float> buf(4096 * 2, 0.0f);
+        QVERIFY(mixer.renderFrames(buf.data(), 4096));
+
+        float peak = 0.0f;
+        for (float s : buf) {
+            QVERIFY(std::isfinite(s));
+            QVERIFY(std::abs(s) <= 1.0f);
+            peak = std::max(peak, std::abs(s));
+        }
+        QVERIFY(peak > 0.01f);
+
+        // Fade out reaches silence smoothly.
+        mixer.setPlaying(false, 20);
+        for (int i = 0; i < 4; ++i)
+            mixer.renderFrames(buf.data(), 1024);
+        QVERIFY(!mixer.renderFrames(buf.data(), 1024));
+    }
+
+    void cliServerHandlesToggleAndStatus() {
+        QTemporaryDir dir;
+        const QString soundsDir = QFileInfo(QFINDTESTDATA("../sounds/rain.ogg")).absolutePath();
+        Backend backend(dir.filePath("state.json"), soundsDir, false);
+        const QString sockName = dir.filePath("ipc.sock");
+        CliServer server(&backend, sockName);
+        QVERIFY(server.isListening());
+
+        QLocalSocket client;
+        client.connectToServer(sockName);
+        QTRY_COMPARE(client.state(), QLocalSocket::ConnectedState);
+        client.write("toggle\n");
+        client.flush();
+        QTRY_VERIFY(client.bytesAvailable() > 0);
+        const QJsonObject reply = QJsonDocument::fromJson(client.readAll()).object();
+        QVERIFY(reply["playing"].toBool());
+        QCOMPARE(reply["activeCount"].toInt(), 1);
     }
 
     void themeFallsBack() {
@@ -363,12 +481,13 @@ private slots:
     }
 
     void windowLoadsAndAnswersTheKeyboard() {
-        // A temp language and theme, so the test never depends on the desktop's.
+        // A temp language, state, and theme, so the test never depends on the desktop's.
         QTemporaryDir dir;
+        const QString soundsDir = QFileInfo(QFINDTESTDATA("../sounds/rain.ogg")).absolutePath();
         Translator translator(dir.path() + "/language");
         QCoreApplication::installTranslator(&translator);
         Theme theme(dir.path());
-        Backend backend;
+        Backend backend(dir.filePath("state.json"), soundsDir, false);
 
         QQmlApplicationEngine engine;
         QStringList warnings;
@@ -387,26 +506,42 @@ private slots:
         window->requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(window));
 
-        auto *count = item(window->contentItem(), "count");
-        QVERIFY(count);
-        QTest::keyClick(window, Qt::Key_Space);
-        QCOMPARE(count->property("text").toString(), QString("1 press"));
-        QTest::keyClick(window, Qt::Key_Space);
-        QCOMPARE(count->property("text").toString(), QString("2 presses"));
-        QCOMPARE(backend.count(), 2);
+        auto *statusLabel = item(window->contentItem(), "statusLabel");
+        QVERIFY(statusLabel);
+        QCOMPARE(statusLabel->property("text").toString(), QString("No sounds active"));
 
-        // The caption reads on the accent: black on the fallback yellow.
-        auto *button = item(window->contentItem(), "countButton");
+        // Space starts playback with the first sound active.
+        QTest::keyClick(window, Qt::Key_Space);
+        QVERIFY(backend.playing());
+        QCOMPARE(backend.activeCount(), 1);
+        QCOMPARE(statusLabel->property("text").toString(), QString("1 sound active"));
+
+        // The highlighted play button caption reads on the accent.
+        auto *button = item(window->contentItem(), "playButton");
         QVERIFY(button);
         QCOMPARE(button->property("contentItem").value<QQuickItem *>()->property("color").value<QColor>(),
                  theme.accentForeground());
 
+        // T opens the sleep timer popup, Escape closes it.
+        auto *sleepPopup = window->findChild<QObject *>("sleepPopup");
+        QVERIFY(sleepPopup);
+        QTest::keyClick(window, 't');
+        QTRY_VERIFY(sleepPopup->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!sleepPopup->property("visible").toBool());
+
+        // ? opens the shortcuts overlay, Escape closes it.
         auto *help = window->findChild<QObject *>("help");
+        QVERIFY(help);
         QTest::keyClick(window, '?');
         QTRY_VERIFY(help->property("opened").toBool());
-        // A Material popup animates out: `opened` drops at once, `visible` after.
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!help->property("visible").toBool());
+
+        // X stops and clears all active sounds.
+        QTest::keyClick(window, 'x');
+        QVERIFY(!backend.playing());
+        QCOMPARE(backend.activeCount(), 0);
 
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);
