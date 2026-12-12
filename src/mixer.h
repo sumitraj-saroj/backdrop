@@ -83,6 +83,7 @@ private:
     static DecodedAudio decodeFile(const QString &filePath);
     void ensureSinkStarted();
     void stopSinkIfIdle();
+    void resetAudioOutput();
     static float nextNoiseSample(NoiseKind kind, NoiseState &state);
 
     bool m_audioOutputEnabled = true;
@@ -94,6 +95,6 @@ private:
     float m_masterStepPerSample = 1.0f / (0.18f * SampleRate);
     bool m_notifiedFadeOut = false;
 
-    std::unique_ptr<QAudioSink> m_sink;
     std::unique_ptr<MixerDevice> m_device;
+    std::unique_ptr<QAudioSink> m_sink;
 };

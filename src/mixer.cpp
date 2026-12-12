@@ -82,10 +82,7 @@ AudioMixer::AudioMixer(bool enableAudioOutput, QObject *parent)
     : QObject(parent), m_audioOutputEnabled(enableAudioOutput) {}
 
 AudioMixer::~AudioMixer() {
-    if (m_sink)
-        m_sink->stop();
-    if (m_device)
-        m_device->close();
+    resetAudioOutput();
 }
 
 void AudioMixer::registerChannel(const QString &id, const QString &filePath, NoiseKind noise) {
@@ -359,6 +356,10 @@ void AudioMixer::ensureSinkStarted() {
         }
     }
 
+    // Reset any inactive sink before replacing its QIODevice so the old sink
+    // never reads from a destroyed device.
+    resetAudioOutput();
+
     m_device = std::make_unique<MixerDevice>(this, useInt16);
     m_device->open(QIODevice::ReadOnly | QIODevice::Unbuffered);
 
@@ -369,7 +370,7 @@ void AudioMixer::ensureSinkStarted() {
 
     if (m_sink->error() != QAudio::NoError) {
         emit audioError(tr("Could not start audio output"));
-        m_sink.reset();
+        resetAudioOutput();
     } else {
         emit audioError({});
     }
@@ -382,8 +383,18 @@ void AudioMixer::stopSinkIfIdle() {
     if (m_playing || m_currentMasterGain > 0.0001f)
         return;
     lock.unlock();
-    m_sink->stop();
-    m_sink.reset();
+    resetAudioOutput();
+}
+
+void AudioMixer::resetAudioOutput() {
+    if (m_sink) {
+        m_sink->stop();
+        m_sink.reset();
+    }
+    if (m_device) {
+        m_device->close();
+        m_device.reset();
+    }
 }
 
 float AudioMixer::nextNoiseSample(NoiseKind kind, NoiseState &s) {
