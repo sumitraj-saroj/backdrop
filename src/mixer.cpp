@@ -377,8 +377,9 @@ bool AudioMixer::renderFrames(float *out, int frames) {
                 }
             }
 
-            out[static_cast<size_t>(i) * 2] = softClip(mixL * m_currentMasterGain);
-            out[static_cast<size_t>(i) * 2 + 1] = softClip(mixR * m_currentMasterGain);
+            constexpr float kMakeupGain = 1.65f;
+            out[static_cast<size_t>(i) * 2] = softClip(mixL * m_currentMasterGain * kMakeupGain);
+            out[static_cast<size_t>(i) * 2 + 1] = softClip(mixR * m_currentMasterGain * kMakeupGain);
         }
 
         stillActive = m_playing || m_currentMasterGain > 0.0001f;

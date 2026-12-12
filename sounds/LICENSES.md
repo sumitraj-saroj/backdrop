@@ -6,7 +6,7 @@ White noise, pink noise, and brown noise are generated in real time by the audio
 
 | File | Sound | Author | License | Source URL | Date Checked |
 |---|---|---|---|---|---|
-| `rain.ogg` | Rain | cori | Public Domain | https://commons.wikimedia.org/wiki/File:Rain_against_the_window.ogg | 2026-12-12 |
+| `rain.ogg` | Rain | kvgarlic | CC0 1.0 | https://commons.wikimedia.org/wiki/File:Light_Rain_Distant_Thunder_July_5th_2016.wav | 2026-12-12 |
 | `thunderstorm.ogg` | Thunderstorm | ezwa | Public Domain | https://commons.wikimedia.org/wiki/File:Rain_and_thunder_(1).ogg | 2026-12-12 |
 | `wind.ogg` | Wind | Tvabutzku1234 | CC0 1.0 | https://commons.wikimedia.org/wiki/File:Howling_wind.ogg | 2026-12-12 |
 | `ocean.ogg` | Ocean Waves | earthcalling | Public Domain | https://commons.wikimedia.org/wiki/File:On_a_pebble_beach.ogg | 2026-12-12 |
