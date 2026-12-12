@@ -9,7 +9,9 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
 
-find_package(Qt6 REQUIRED COMPONENTS Core Gui Network Qml Quick QuickControls2 DBus Test)
+find_package(Qt6 REQUIRED COMPONENTS Core Gui Multimedia Network Qml Quick QuickControls2 DBus Test)
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(SNDFILE REQUIRED IMPORTED_TARGET sndfile)
 
 # Everything but main.cpp, shared by the app and the tests, so each source
 # compiles once and a new file in src/ needs no line here.
@@ -18,7 +20,8 @@ list(REMOVE_ITEM backdrop_sources ${CMAKE_SOURCE_DIR}/src/main.cpp)
 add_library(backdrop_core STATIC ${backdrop_sources})
 target_include_directories(backdrop_core PUBLIC src)
 target_link_libraries(backdrop_core PUBLIC
-  Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::DBus)
+  Qt6::Core Qt6::Gui Qt6::Multimedia Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::DBus
+  PkgConfig::SNDFILE)
 target_compile_options(backdrop_core PUBLIC -Wall -Wextra)
 
 add_executable(backdrop src/main.cpp src/resources.qrc)
@@ -38,3 +41,5 @@ install(TARGETS backdrop RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES share/backdrop.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 install(FILES share/backdrop.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
 install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/backdrop)
+install(DIRECTORY sounds/ DESTINATION ${CMAKE_INSTALL_DATADIR}/backdrop/sounds
+  FILES_MATCHING PATTERN "*.ogg" PATTERN "LICENSES.md")

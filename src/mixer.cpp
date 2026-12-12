@@ -1,0 +1,378 @@
+#include "mixer.h"
+
+#include <QAudioDevice>
+#include <QAudioFormat>
+#include <QAudioSink>
+#include <QIODevice>
+#include <QMediaDevices>
+#include <QMetaObject>
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <sndfile.h>
+
+class MixerDevice : public QIODevice {
+public:
+    explicit MixerDevice(AudioMixer *mixer, QObject *parent = nullptr)
+        : QIODevice(parent), m_mixer(mixer) {}
+
+    qint64 readData(char *data, qint64 maxlen) override {
+        const qint64 frameBytes = AudioMixer::Channels * static_cast<qint64>(sizeof(float));
+        const int frames = static_cast<int>(maxlen / frameBytes);
+        if (frames <= 0)
+            return 0;
+        m_mixer->renderFrames(reinterpret_cast<float *>(data), frames);
+        return static_cast<qint64>(frames) * frameBytes;
+    }
+
+    qint64 writeData(const char *, qint64) override { return 0; }
+
+    qint64 bytesAvailable() const override {
+        return 4096 * AudioMixer::Channels * static_cast<qint64>(sizeof(float)) + QIODevice::bytesAvailable();
+    }
+
+private:
+    AudioMixer *m_mixer;
+};
+
+namespace {
+
+constexpr float kChannelFadeStep = 1.0f / (0.18f * AudioMixer::SampleRate);
+constexpr float kInvInt16 = 1.0f / 32768.0f;
+
+float nextWhite(uint32_t &state) {
+    // xorshift32: fast, deterministic, zero-allocation PRNG for audio thread.
+    uint32_t x = state;
+    x ^= x << 13;
+    x ^= x >> 17;
+    x ^= x << 5;
+    state = x;
+    return (static_cast<float>(x) / 2147483648.0f) - 1.0f;
+}
+
+float softClip(float x) {
+    if (x > 0.95f || x < -0.95f)
+        return std::tanh(x);
+    return x;
+}
+
+} // namespace
+
+AudioMixer::AudioMixer(bool enableAudioOutput, QObject *parent)
+    : QObject(parent), m_audioOutputEnabled(enableAudioOutput) {}
+
+AudioMixer::~AudioMixer() {
+    if (m_sink)
+        m_sink->stop();
+    if (m_device)
+        m_device->close();
+}
+
+void AudioMixer::registerChannel(const QString &id, const QString &filePath, NoiseKind noise) {
+    QMutexLocker lock(&m_mutex);
+    Channel ch;
+    ch.id = id;
+    ch.filePath = filePath;
+    ch.noise = noise;
+    // Give each channel distinct stereo seeds so L/R noise is uncorrelated.
+    const uint32_t seed = static_cast<uint32_t>(m_channels.size() + 1) * 2654435761u;
+    ch.noiseL.rng = seed ^ 0xA5A5A5A5u;
+    ch.noiseR.rng = seed ^ 0x5A5A5A5Au;
+    m_channels.push_back(std::move(ch));
+}
+
+void AudioMixer::setChannelState(const QString &id, bool active, float volume) {
+    QString errMsg;
+    bool errChanged = false;
+    bool shouldStart = false;
+
+    {
+        QMutexLocker lock(&m_mutex);
+        for (auto &ch : m_channels) {
+            if (ch.id != id)
+                continue;
+            ch.active = active;
+            ch.volume = std::clamp(volume, 0.0f, 1.0f);
+            if (active && ch.noise == NoiseKind::None && !ch.loaded) {
+                const QString prevErr = ch.error;
+                loadChannelLocked(ch);
+                if (ch.error != prevErr) {
+                    errMsg = ch.error;
+                    errChanged = true;
+                }
+            }
+            shouldStart = m_playing && active;
+            break;
+        }
+    }
+
+    if (errChanged)
+        emit channelErrorChanged(id, errMsg);
+    if (shouldStart)
+        ensureSinkStarted();
+}
+
+void AudioMixer::setMasterVolume(float volume) {
+    QMutexLocker lock(&m_mutex);
+    m_masterVolume = std::clamp(volume, 0.0f, 1.0f);
+}
+
+void AudioMixer::setPlaying(bool playing, int fadeDurationMs) {
+    bool hasAnyActive = false;
+    QList<QPair<QString, QString>> errorsToEmit;
+
+    {
+        QMutexLocker lock(&m_mutex);
+        m_playing = playing;
+        const float seconds = std::max(0.01f, static_cast<float>(fadeDurationMs) / 1000.0f);
+        m_masterStepPerSample = 1.0f / (seconds * SampleRate);
+        m_notifiedFadeOut = false;
+
+        if (playing) {
+            for (auto &ch : m_channels) {
+                if (ch.active) {
+                    hasAnyActive = true;
+                    if (ch.noise == NoiseKind::None && !ch.loaded) {
+                        const QString prevErr = ch.error;
+                        loadChannelLocked(ch);
+                        if (ch.error != prevErr)
+                            errorsToEmit.append({ch.id, ch.error});
+                    }
+                }
+            }
+        }
+    }
+
+    for (const auto &pair : errorsToEmit)
+        emit channelErrorChanged(pair.first, pair.second);
+
+    if (playing && hasAnyActive)
+        ensureSinkStarted();
+    else if (!playing && m_currentMasterGain <= 0.0001f)
+        stopSinkIfIdle();
+}
+
+bool AudioMixer::isAudioRunning() const {
+    return m_sink && m_sink->state() == QAudio::ActiveState;
+}
+
+QString AudioMixer::channelError(const QString &id) const {
+    QMutexLocker lock(&m_mutex);
+    for (const auto &ch : m_channels) {
+        if (ch.id == id)
+            return ch.error;
+    }
+    return {};
+}
+
+bool AudioMixer::loadChannelLocked(Channel &ch) {
+    ch.loaded = true;
+    ch.error.clear();
+    ch.pcm.clear();
+    ch.frameCursor = 0;
+
+    if (ch.filePath.isEmpty()) {
+        ch.error = tr("Sound file not found");
+        return false;
+    }
+
+    SF_INFO info{};
+    const QByteArray encoded = ch.filePath.toUtf8();
+    SNDFILE *sf = sf_open(encoded.constData(), SFM_READ, &info);
+    if (!sf) {
+        ch.error = tr("Could not open sound file");
+        return false;
+    }
+
+    if (info.frames <= 0 || info.channels <= 0) {
+        sf_close(sf);
+        ch.error = tr("Sound file is empty");
+        return false;
+    }
+
+    std::vector<int16_t> raw(static_cast<size_t>(info.frames) * static_cast<size_t>(info.channels));
+    const sf_count_t readFrames = sf_readf_short(sf, raw.data(), info.frames);
+    sf_close(sf);
+
+    if (readFrames <= 0) {
+        ch.error = tr("Could not decode sound file");
+        return false;
+    }
+
+    // Convert to stereo interleaved.
+    std::vector<int16_t> stereo(static_cast<size_t>(readFrames) * Channels);
+    if (info.channels == 1) {
+        for (sf_count_t i = 0; i < readFrames; ++i) {
+            stereo[static_cast<size_t>(i) * 2] = raw[static_cast<size_t>(i)];
+            stereo[static_cast<size_t>(i) * 2 + 1] = raw[static_cast<size_t>(i)];
+        }
+    } else {
+        for (sf_count_t i = 0; i < readFrames; ++i) {
+            stereo[static_cast<size_t>(i) * 2] = raw[static_cast<size_t>(i) * static_cast<size_t>(info.channels)];
+            stereo[static_cast<size_t>(i) * 2 + 1] = raw[static_cast<size_t>(i) * static_cast<size_t>(info.channels) + 1];
+        }
+    }
+
+    // Resample linearly if source rate differs from SampleRate.
+    if (info.samplerate > 0 && info.samplerate != SampleRate) {
+        const double ratio = static_cast<double>(info.samplerate) / SampleRate;
+        const size_t outFrames = static_cast<size_t>(static_cast<double>(readFrames) / ratio);
+        ch.pcm.resize(outFrames * Channels);
+        for (size_t i = 0; i < outFrames; ++i) {
+            const double pos = static_cast<double>(i) * ratio;
+            const size_t idx0 = std::min(static_cast<size_t>(pos), static_cast<size_t>(readFrames - 1));
+            const size_t idx1 = std::min(idx0 + 1, static_cast<size_t>(readFrames - 1));
+            const float frac = static_cast<float>(pos - static_cast<double>(idx0));
+            for (int c = 0; c < Channels; ++c) {
+                const float s0 = stereo[idx0 * Channels + static_cast<size_t>(c)];
+                const float s1 = stereo[idx1 * Channels + static_cast<size_t>(c)];
+                ch.pcm[i * Channels + static_cast<size_t>(c)] = static_cast<int16_t>(s0 + (s1 - s0) * frac);
+            }
+        }
+    } else {
+        ch.pcm = std::move(stereo);
+    }
+
+    return true;
+}
+
+void AudioMixer::ensureSinkStarted() {
+    if (!m_audioOutputEnabled)
+        return;
+    if (m_sink && m_sink->state() == QAudio::ActiveState)
+        return;
+
+    const QAudioDevice device = QMediaDevices::defaultAudioOutput();
+    if (device.isNull()) {
+        emit audioError(tr("No audio output device available"));
+        return;
+    }
+
+    QAudioFormat format;
+    format.setSampleRate(SampleRate);
+    format.setChannelCount(Channels);
+    format.setSampleFormat(QAudioFormat::Float);
+
+    if (!device.isFormatSupported(format)) {
+        emit audioError(tr("Audio output device does not support 44.1 kHz stereo float"));
+        return;
+    }
+
+    if (!m_device) {
+        m_device = std::make_unique<MixerDevice>(this);
+        m_device->open(QIODevice::ReadOnly);
+    }
+
+    m_sink = std::make_unique<QAudioSink>(device, format);
+    m_sink->setBufferSize(4096 * Channels * static_cast<int>(sizeof(float)));
+    m_sink->start(m_device.get());
+
+    if (m_sink->error() != QAudio::NoError) {
+        emit audioError(tr("Could not start audio output"));
+        m_sink.reset();
+    } else {
+        emit audioError({});
+    }
+}
+
+void AudioMixer::stopSinkIfIdle() {
+    if (!m_sink)
+        return;
+    QMutexLocker lock(&m_mutex);
+    if (m_playing || m_currentMasterGain > 0.0001f)
+        return;
+    lock.unlock();
+    m_sink->stop();
+    m_sink.reset();
+}
+
+float AudioMixer::nextNoiseSample(NoiseKind kind, NoiseState &s) {
+    const float w = nextWhite(s.rng);
+    switch (kind) {
+    case NoiseKind::White:
+        return w * 0.20f;
+    case NoiseKind::Pink: {
+        // Paul Kellet's refined pink noise filter.
+        s.b0 = 0.99886f * s.b0 + w * 0.0555179f;
+        s.b1 = 0.99332f * s.b1 + w * 0.0750759f;
+        s.b2 = 0.96900f * s.b2 + w * 0.1538520f;
+        s.b3 = 0.86650f * s.b3 + w * 0.3104856f;
+        s.b4 = 0.55000f * s.b4 + w * 0.5329522f;
+        s.b5 = -0.7616f * s.b5 - w * 0.0168980f;
+        const float pink = (s.b0 + s.b1 + s.b2 + s.b3 + s.b4 + s.b5 + s.b6 + w * 0.5362f) * 0.055f;
+        s.b6 = w * 0.115926f;
+        return pink;
+    }
+    case NoiseKind::Brown:
+        s.brown = (s.brown + 0.02f * w) / 1.02f;
+        return s.brown * 1.6f;
+    case NoiseKind::None:
+        return 0.0f;
+    }
+    return 0.0f;
+}
+
+bool AudioMixer::renderFrames(float *out, int frames) {
+    std::memset(out, 0, static_cast<size_t>(frames) * Channels * sizeof(float));
+
+    bool triggerFadeOutDone = false;
+    bool stillActive = false;
+
+    {
+        QMutexLocker lock(&m_mutex);
+        const float targetMaster = m_playing ? m_masterVolume : 0.0f;
+
+        for (int i = 0; i < frames; ++i) {
+            if (m_currentMasterGain < targetMaster)
+                m_currentMasterGain = std::min(targetMaster, m_currentMasterGain + m_masterStepPerSample);
+            else if (m_currentMasterGain > targetMaster)
+                m_currentMasterGain = std::max(targetMaster, m_currentMasterGain - m_masterStepPerSample);
+
+            float mixL = 0.0f;
+            float mixR = 0.0f;
+
+            if (m_currentMasterGain > 0.00001f) {
+                for (auto &ch : m_channels) {
+                    const float targetGain = ch.active ? ch.volume : 0.0f;
+                    if (ch.currentGain < targetGain)
+                        ch.currentGain = std::min(targetGain, ch.currentGain + kChannelFadeStep);
+                    else if (ch.currentGain > targetGain)
+                        ch.currentGain = std::max(targetGain, ch.currentGain - kChannelFadeStep);
+
+                    if (ch.currentGain <= 0.00001f)
+                        continue;
+
+                    if (ch.noise != NoiseKind::None) {
+                        mixL += nextNoiseSample(ch.noise, ch.noiseL) * ch.currentGain;
+                        mixR += nextNoiseSample(ch.noise, ch.noiseR) * ch.currentGain;
+                    } else if (!ch.pcm.empty()) {
+                        const size_t totalFrames = ch.pcm.size() / Channels;
+                        const size_t idx = ch.frameCursor * Channels;
+                        mixL += static_cast<float>(ch.pcm[idx]) * kInvInt16 * ch.currentGain;
+                        mixR += static_cast<float>(ch.pcm[idx + 1]) * kInvInt16 * ch.currentGain;
+                        ch.frameCursor = (ch.frameCursor + 1) % totalFrames;
+                    }
+                }
+            }
+
+            out[static_cast<size_t>(i) * 2] = softClip(mixL * m_currentMasterGain);
+            out[static_cast<size_t>(i) * 2 + 1] = softClip(mixR * m_currentMasterGain);
+        }
+
+        stillActive = m_playing || m_currentMasterGain > 0.0001f;
+        if (!m_playing && m_currentMasterGain <= 0.0001f && !m_notifiedFadeOut) {
+            m_notifiedFadeOut = true;
+            triggerFadeOutDone = true;
+        }
+    }
+
+    if (triggerFadeOutDone) {
+        // Release the PipeWire/ALSA stream on the GUI thread so idle CPU is zero.
+        QMetaObject::invokeMethod(this, [this] {
+            stopSinkIfIdle();
+            emit fadeOutFinished();
+        }, Qt::QueuedConnection);
+    }
+
+    return stillActive;
+}

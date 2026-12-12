@@ -1,20 +1,134 @@
 #pragma once
 
+#include <QAbstractListModel>
 #include <QObject>
+#include <QString>
+#include <QTimer>
+#include <vector>
+
+#include "mixer.h"
+
+struct SoundItem {
+    QString id;
+    QString fileName;
+    QString group; // "nature" or "noise"
+    AudioMixer::NoiseKind noise = AudioMixer::NoiseKind::None;
+    bool active = false;
+    double volume = 0.6;
+    QString error;
+};
+
+class SoundModel : public QAbstractListModel {
+    Q_OBJECT
+
+public:
+    enum Roles {
+        IdRole = Qt::UserRole + 1,
+        NameRole,
+        GroupRole,
+        GroupLabelRole,
+        ActiveRole,
+        VolumeRole,
+        ErrorRole,
+    };
+
+    explicit SoundModel(QObject *parent = nullptr);
+
+    int rowCount(const QModelIndex &parent = QModelIndex()) const override;
+    QVariant data(const QModelIndex &index, int role = Qt::DisplayRole) const override;
+    QHash<int, QByteArray> roleNames() const override;
+
+    std::vector<SoundItem> &items() { return m_items; }
+    const std::vector<SoundItem> &items() const { return m_items; }
+    int indexOf(const QString &id) const;
+    void notifyRow(int row, const QList<int> &roles = {});
+    void notifyAllNames();
+
+    static QString translatedName(const QString &id);
+    static QString translatedGroup(const QString &group);
+
+private:
+    std::vector<SoundItem> m_items;
+};
 
 class Backend : public QObject {
     Q_OBJECT
-    Q_PROPERTY(int count READ count NOTIFY countChanged)
+    Q_PROPERTY(QAbstractListModel *sounds READ sounds CONSTANT)
+    Q_PROPERTY(bool playing READ playing NOTIFY playingChanged)
+    Q_PROPERTY(double masterVolume READ masterVolume NOTIFY masterVolumeChanged)
+    Q_PROPERTY(bool autoplay READ autoplay NOTIFY autoplayChanged)
+    Q_PROPERTY(int activeCount READ activeCount NOTIFY activeCountChanged)
+    Q_PROPERTY(int sleepRemainingSeconds READ sleepRemainingSeconds NOTIFY sleepTimerChanged)
+    Q_PROPERTY(bool sleepTimerActive READ sleepTimerActive NOTIFY sleepTimerChanged)
+    Q_PROPERTY(QString statusError READ statusError NOTIFY statusErrorChanged)
+    Q_PROPERTY(int windowWidth READ windowWidth NOTIFY windowSizeChanged)
+    Q_PROPERTY(int windowHeight READ windowHeight NOTIFY windowSizeChanged)
+    Q_PROPERTY(QString activeSummary READ activeSummary NOTIFY activeCountChanged)
 
 public:
-    explicit Backend(QObject *parent = nullptr) : QObject(parent) {}
+    explicit Backend(const QString &stateFile = {}, const QString &soundsDir = {},
+                     bool enableAudioOutput = true, QObject *parent = nullptr);
+    ~Backend() override;
 
-    int count() const { return m_count; }
-    Q_INVOKABLE void primaryAction();
+    QAbstractListModel *sounds() { return &m_model; }
+    bool playing() const { return m_playing; }
+    double masterVolume() const { return m_masterVolume; }
+    bool autoplay() const { return m_autoplay; }
+    int activeCount() const;
+    int sleepRemainingSeconds() const { return m_sleepRemainingSeconds; }
+    bool sleepTimerActive() const { return m_sleepRemainingSeconds > 0; }
+    QString statusError() const { return m_statusError; }
+    int windowWidth() const { return m_windowWidth; }
+    int windowHeight() const { return m_windowHeight; }
+    QString activeSummary() const;
+    AudioMixer *mixer() { return &m_mixer; }
+
+    Q_INVOKABLE void togglePlayback();
+    Q_INVOKABLE void play();
+    Q_INVOKABLE void pause();
+    Q_INVOKABLE void stopAll();
+    Q_INVOKABLE void toggleSound(const QString &id);
+    Q_INVOKABLE void setSoundVolume(const QString &id, double volume);
+    Q_INVOKABLE void setMasterVolume(double volume);
+    Q_INVOKABLE void setAutoplay(bool enabled);
+    Q_INVOKABLE void startSleepTimer(int minutes);
+    Q_INVOKABLE void cancelSleepTimer();
+    Q_INVOKABLE void setWindowSize(int width, int height);
+    Q_INVOKABLE void retranslate();
+
+    QByteArray statusJson() const;
+    void saveStateNow();
+
+    static QString defaultStatePath();
+    static QString resolveSoundsDirectory(const QString &overrideDir = {});
 
 signals:
-    void countChanged();
+    void playingChanged();
+    void masterVolumeChanged();
+    void autoplayChanged();
+    void activeCountChanged();
+    void sleepTimerChanged();
+    void statusErrorChanged();
+    void windowSizeChanged();
 
 private:
-    int m_count = 0;
+    void loadState();
+    void scheduleSave();
+    void syncMixerAll();
+    void pauseWithFade(int fadeMs);
+
+    SoundModel m_model;
+    AudioMixer m_mixer;
+    QString m_stateFile;
+    QString m_soundsDir;
+    bool m_playing = false;
+    double m_masterVolume = 0.8;
+    bool m_autoplay = false;
+    int m_sleepRemainingSeconds = 0;
+    QString m_statusError;
+    int m_windowWidth = 440;
+    int m_windowHeight = 640;
+
+    QTimer m_saveTimer;
+    QTimer m_sleepTimer;
 };
