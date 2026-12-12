@@ -8,8 +8,8 @@ ApplicationWindow {
     id: win
     width: backend.windowWidth
     height: backend.windowHeight
-    minimumWidth: 420
-    minimumHeight: 420
+    minimumWidth: 460
+    minimumHeight: 460
     visible: true
     title: "Backdrop"
     color: theme.background
@@ -21,27 +21,51 @@ ApplicationWindow {
 
     readonly property bool rightToLeft: Qt.application.layoutDirection === Qt.RightToLeft
     readonly property bool textInputFocused: presetNameField.activeFocus || customMinutesSpin.activeFocus
-    readonly property color hoverSurface: theme.light
+
+    // Omarchy-native tonal hierarchy derived live from colors.toml.
+    readonly property color tileRestSurface: theme.light
+        ? Qt.rgba(0, 0, 0, 0.025)
+        : Qt.rgba(1, 1, 1, 0.026)
+    readonly property color tileHoverSurface: theme.light
         ? Qt.rgba(0, 0, 0, 0.055)
-        : Qt.rgba(1, 1, 1, 0.065)
-    readonly property color activeHalo: theme.light
+        : Qt.rgba(1, 1, 1, 0.062)
+    readonly property color tileActiveSurface: theme.light
+        ? Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.095)
+        : Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.115)
+    readonly property color tileBorderRest: theme.light
+        ? Qt.rgba(0, 0, 0, 0.06)
+        : Qt.rgba(1, 1, 1, 0.055)
+    readonly property color tileBorderActive: theme.light
+        ? Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.34)
+        : Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.38)
+    readonly property color activeHaloInner: theme.light
         ? Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.18)
         : Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.22)
-    readonly property color barSurface: theme.light
-        ? Qt.rgba(0, 0, 0, 0.03)
-        : Qt.rgba(0, 0, 0, 0.18)
+    readonly property color activeHaloOuter: theme.light
+        ? Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.07)
+        : Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.09)
+    readonly property color dockSurface: theme.light
+        ? Qt.rgba(1, 1, 1, 0.86)
+        : (theme.colors.dark_background ? theme.colors.dark_background : Qt.darker(theme.background, 1.25))
+    readonly property color dockBorder: theme.light
+        ? Qt.rgba(0, 0, 0, 0.10)
+        : Qt.rgba(1, 1, 1, 0.09)
     readonly property color hairline: theme.light
         ? Qt.rgba(0, 0, 0, 0.08)
         : Qt.rgba(1, 1, 1, 0.07)
     readonly property color mutedText: theme.light
-        ? Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.62)
-        : Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.65)
+        ? Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.60)
+        : Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.62)
+    readonly property color subtleText: theme.light
+        ? Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.42)
+        : Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.44)
     readonly property color inactiveTrack: theme.light
-        ? Qt.rgba(0, 0, 0, 0.14)
-        : Qt.rgba(1, 1, 1, 0.14)
+        ? Qt.rgba(0, 0, 0, 0.11)
+        : Qt.rgba(1, 1, 1, 0.11)
     readonly property color inactiveFill: theme.light
-        ? Qt.rgba(0, 0, 0, 0.28)
-        : Qt.rgba(1, 1, 1, 0.30)
+        ? Qt.rgba(0, 0, 0, 0.24)
+        : Qt.rgba(1, 1, 1, 0.26)
+    readonly property int cardRadius: theme.radius > 0 ? Math.max(theme.radius, 12) : 14
 
     onWidthChanged: backend.setWindowSize(width, height)
     onHeightChanged: backend.setWindowSize(width, height)
@@ -161,6 +185,20 @@ ApplicationWindow {
         }
     }
 
+    // Subtle atmospheric canvas depth derived strictly from the active Omarchy theme.
+    Rectangle {
+        anchors.fill: parent
+        gradient: Gradient {
+            GradientStop { position: 0.0; color: theme.background }
+            GradientStop {
+                position: 1.0
+                color: theme.light
+                    ? Qt.darker(theme.background, 1.03)
+                    : (theme.colors.dark_background ? Qt.tint(theme.background, Qt.rgba(theme.colors.dark_background.r, theme.colors.dark_background.g, theme.colors.dark_background.b, 0.35)) : Qt.darker(theme.background, 1.12))
+            }
+        }
+    }
+
     // Right-to-left languages mirror the window; the Translator sets the
     // application's layout direction.
     Item {
@@ -172,161 +210,183 @@ ApplicationWindow {
             anchors.fill: parent
             spacing: 0
 
-            // Minimal top header: left presets pill + centered title + right menu button.
+            // Architectural top bar: left wordmark + preset/filter pills, right add + menu.
             Item {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 48
+                Layout.preferredHeight: 58
 
-                Item {
-                    id: presetsButton
-                    objectName: "presetsButton"
-                    anchors.left: parent.left
-                    anchors.leftMargin: 14
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: presetPillLabel.implicitWidth + 24
-                    height: 30
-                    Accessible.role: Accessible.Button
-                    Accessible.name: qsTr("Presets")
-
-                    Rectangle {
-                        anchors.fill: parent
-                        radius: Math.min(8, theme.radius > 0 ? theme.radius : 8)
-                        color: backend.currentPreset.length > 0
-                            ? win.activeHalo
-                            : (presetsHover.containsMouse || presetsPopup.opened ? win.hoverSurface : "transparent")
-                        border.width: 1
-                        border.color: backend.currentPreset.length > 0 ? Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.45) : win.hairline
-                    }
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 26
+                    anchors.rightMargin: 20
+                    spacing: 10
 
                     Label {
-                        id: presetPillLabel
-                        anchors.centerIn: parent
-                        text: backend.currentPreset.length > 0 ? backend.currentPreset : qsTr("Presets")
-                        font.pixelSize: 12
-                        font.weight: Font.Medium
-                        color: backend.currentPreset.length > 0 ? theme.accent : win.mutedText
-                    }
-
-                    MouseArea {
-                        id: presetsHover
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: presetsPopup.opened ? presetsPopup.close() : presetsPopup.open()
-                    }
-                }
-
-                Item {
-                    id: activeOnlyButton
-                    objectName: "activeOnlyButton"
-                    visible: backend.activeCount > 0
-                    anchors.left: presetsButton.right
-                    anchors.leftMargin: 8
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: activeOnlyLabel.implicitWidth + 20
-                    height: 30
-                    Accessible.role: Accessible.CheckBox
-                    Accessible.name: qsTr("Active only")
-                    Accessible.checked: backend.activeOnly
-
-                    Rectangle {
-                        anchors.fill: parent
-                        radius: Math.min(8, theme.radius > 0 ? theme.radius : 8)
-                        color: backend.activeOnly
-                            ? win.activeHalo
-                            : (activeOnlyHover.containsMouse ? win.hoverSurface : "transparent")
-                        border.width: 1
-                        border.color: backend.activeOnly ? Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.45) : win.hairline
-                    }
-
-                    Label {
-                        id: activeOnlyLabel
-                        anchors.centerIn: parent
-                        text: qsTr("Active only")
-                        font.pixelSize: 12
-                        font.weight: Font.Medium
-                        color: backend.activeOnly ? theme.accent : win.mutedText
-                    }
-
-                    MouseArea {
-                        id: activeOnlyHover
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: backend.setActiveOnly(!backend.activeOnly)
-                    }
-                }
-
-                Label {
-                    anchors.centerIn: parent
-                    text: "Backdrop"
-                    font.pixelSize: 15
-                    font.weight: Font.DemiBold
-                }
-
-                Item {
-                    id: addSoundButton
-                    objectName: "addSoundButton"
-                    anchors.right: menuButton.left
-                    anchors.rightMargin: 4
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 34
-                    height: 34
-                    Accessible.role: Accessible.Button
-                    Accessible.name: qsTr("Add custom sound")
-
-                    Rectangle {
-                        anchors.fill: parent
-                        radius: Math.min(8, theme.radius > 0 ? theme.radius : 8)
-                        color: addSoundHover.containsMouse ? win.hoverSurface : "transparent"
-                    }
-
-                    TintedIcon {
-                        anchors.centerIn: parent
-                        source: "qrc:/icons/plus.svg"
-                        iconSize: 20
+                        text: "Backdrop"
+                        font.pixelSize: 17
+                        font.weight: Font.DemiBold
+                        font.letterSpacing: -0.2
                         color: theme.foreground
                     }
 
-                    MouseArea {
-                        id: addSoundHover
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: backend.pickCustomSound()
-                    }
-                }
-
-                Item {
-                    id: menuButton
-                    objectName: "menuButton"
-                    anchors.right: parent.right
-                    anchors.rightMargin: 12
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 34
-                    height: 34
-                    Accessible.role: Accessible.Button
-                    Accessible.name: qsTr("Shortcuts (?)")
-
                     Rectangle {
-                        anchors.fill: parent
-                        radius: Math.min(8, theme.radius > 0 ? theme.radius : 8)
-                        color: menuHover.containsMouse ? win.hoverSurface : "transparent"
+                        Layout.preferredWidth: 1
+                        Layout.preferredHeight: 16
+                        Layout.leftMargin: 4
+                        Layout.rightMargin: 2
+                        color: win.hairline
                     }
 
-                    TintedIcon {
-                        anchors.centerIn: parent
-                        source: "qrc:/icons/menu.svg"
-                        iconSize: 20
-                        color: theme.foreground
+                    Item {
+                        id: presetsButton
+                        objectName: "presetsButton"
+                        Layout.preferredWidth: presetPillRow.implicitWidth + 22
+                        Layout.preferredHeight: 30
+                        Accessible.role: Accessible.Button
+                        Accessible.name: qsTr("Presets")
+
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: 15
+                            color: backend.currentPreset.length > 0
+                                ? win.activeHaloInner
+                                : (presetsHover.containsMouse || presetsPopup.opened ? win.tileHoverSurface : win.tileRestSurface)
+                            border.width: 1
+                            border.color: backend.currentPreset.length > 0 ? win.tileBorderActive : win.tileBorderRest
+
+                            Behavior on color { ColorAnimation { duration: 140 } }
+                        }
+
+                        RowLayout {
+                            id: presetPillRow
+                            anchors.centerIn: parent
+                            spacing: 6
+
+                            Rectangle {
+                                visible: backend.currentPreset.length > 0
+                                Layout.preferredWidth: 6
+                                Layout.preferredHeight: 6
+                                radius: 3
+                                color: theme.accent
+                            }
+
+                            Label {
+                                text: backend.currentPreset.length > 0 ? backend.currentPreset : qsTr("Presets")
+                                font.pixelSize: 12
+                                font.weight: Font.Medium
+                                color: backend.currentPreset.length > 0 ? theme.accent : win.mutedText
+                            }
+                        }
+
+                        MouseArea {
+                            id: presetsHover
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: presetsPopup.opened ? presetsPopup.close() : presetsPopup.open()
+                        }
                     }
 
-                    MouseArea {
-                        id: menuHover
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: menuPopup.opened ? menuPopup.close() : menuPopup.open()
+                    Item {
+                        id: activeOnlyButton
+                        objectName: "activeOnlyButton"
+                        visible: backend.activeCount > 0
+                        Layout.preferredWidth: activeOnlyLabel.implicitWidth + 22
+                        Layout.preferredHeight: 30
+                        Accessible.role: Accessible.CheckBox
+                        Accessible.name: qsTr("Active only")
+                        Accessible.checked: backend.activeOnly
+
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: 15
+                            color: backend.activeOnly
+                                ? win.activeHaloInner
+                                : (activeOnlyHover.containsMouse ? win.tileHoverSurface : win.tileRestSurface)
+                            border.width: 1
+                            border.color: backend.activeOnly ? win.tileBorderActive : win.tileBorderRest
+
+                            Behavior on color { ColorAnimation { duration: 140 } }
+                        }
+
+                        Label {
+                            id: activeOnlyLabel
+                            anchors.centerIn: parent
+                            text: qsTr("Active only")
+                            font.pixelSize: 12
+                            font.weight: Font.Medium
+                            color: backend.activeOnly ? theme.accent : win.mutedText
+                        }
+
+                        MouseArea {
+                            id: activeOnlyHover
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: backend.setActiveOnly(!backend.activeOnly)
+                        }
+                    }
+
+                    Item { Layout.fillWidth: true }
+
+                    Item {
+                        id: addSoundButton
+                        objectName: "addSoundButton"
+                        Layout.preferredWidth: 34
+                        Layout.preferredHeight: 34
+                        Accessible.role: Accessible.Button
+                        Accessible.name: qsTr("Add custom sound")
+
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: 17
+                            color: addSoundHover.containsMouse ? win.tileHoverSurface : "transparent"
+                        }
+
+                        TintedIcon {
+                            anchors.centerIn: parent
+                            source: "qrc:/icons/plus.svg"
+                            iconSize: 19
+                            color: win.mutedText
+                        }
+
+                        MouseArea {
+                            id: addSoundHover
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: backend.pickCustomSound()
+                        }
+                    }
+
+                    Item {
+                        id: menuButton
+                        objectName: "menuButton"
+                        Layout.preferredWidth: 34
+                        Layout.preferredHeight: 34
+                        Accessible.role: Accessible.Button
+                        Accessible.name: qsTr("Shortcuts (?)")
+
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: 17
+                            color: menuHover.containsMouse || menuPopup.opened ? win.tileHoverSurface : "transparent"
+                        }
+
+                        TintedIcon {
+                            anchors.centerIn: parent
+                            source: "qrc:/icons/menu.svg"
+                            iconSize: 19
+                            color: theme.foreground
+                        }
+
+                        MouseArea {
+                            id: menuHover
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: menuPopup.opened ? menuPopup.close() : menuPopup.open()
+                        }
                     }
                 }
             }
@@ -335,11 +395,11 @@ ApplicationWindow {
             Rectangle {
                 visible: backend.statusError.length > 0
                 Layout.fillWidth: true
-                Layout.leftMargin: 24
-                Layout.rightMargin: 24
+                Layout.leftMargin: 26
+                Layout.rightMargin: 26
                 Layout.bottomMargin: 8
                 implicitHeight: errorText.implicitHeight + 14
-                radius: theme.radius
+                radius: Math.min(10, win.cardRadius)
                 color: Qt.rgba(theme.colors.red.r, theme.colors.red.g, theme.colors.red.b, 0.16)
                 border.color: theme.colors.red
                 border.width: 1
@@ -354,16 +414,15 @@ ApplicationWindow {
                 }
             }
 
-            // Responsive Blanket-style icon tile grid.
+            // Tactile Acoustic Pad Grid.
             GridView {
                 id: soundGrid
                 objectName: "soundList"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                Layout.leftMargin: 20
-                Layout.rightMargin: 20
-                Layout.topMargin: 4
-                Layout.bottomMargin: 8
+                Layout.leftMargin: 18
+                Layout.rightMargin: 18
+                Layout.topMargin: 2
                 clip: true
                 model: backend.sounds
                 currentIndex: 0
@@ -372,7 +431,7 @@ ApplicationWindow {
 
                 readonly property int columns: Math.max(2, Math.floor(width / 250))
                 cellWidth: Math.floor(width / columns)
-                cellHeight: 228
+                cellHeight: 220
 
                 delegate: Item {
                     id: soundTile
@@ -386,27 +445,34 @@ ApplicationWindow {
                     required property string iconKey
 
                     readonly property bool selected: soundGrid.currentIndex === index
-                    readonly property bool hovered: tileMouse.containsMouse
+                    readonly property bool hovered: tileMouse.containsMouse || tileSlider.hovered || tileSlider.pressed
 
                     width: soundGrid.cellWidth
                     height: soundGrid.cellHeight
 
                     Rectangle {
                         anchors.fill: parent
-                        anchors.margins: 6
-                        radius: theme.radius > 0 ? theme.radius : 12
-                        color: (soundTile.hovered || soundTile.selected) ? win.hoverSurface : "transparent"
+                        anchors.margins: 8
+                        radius: win.cardRadius
+                        color: soundTile.active
+                            ? win.tileActiveSurface
+                            : (soundTile.hovered ? win.tileHoverSurface : win.tileRestSurface)
+                        border.width: soundTile.selected ? 1.5 : 1
+                        border.color: soundTile.selected
+                            ? theme.accent
+                            : (soundTile.active ? win.tileBorderActive : win.tileBorderRest)
 
-                        Behavior on color { ColorAnimation { duration: 140 } }
+                        Behavior on color { ColorAnimation { duration: 160 } }
+                        Behavior on border.color { ColorAnimation { duration: 160 } }
 
-                        // Clickable upper area (icon + label) toggles on left-click, solos on right-click.
+                        // Left-click toggles, right-click solos.
                         MouseArea {
                             id: tileMouse
                             objectName: "soundToggle_" + soundTile.soundId
                             anchors.top: parent.top
                             anchors.left: parent.left
                             anchors.right: parent.right
-                            anchors.bottom: tileSlider.top
+                            anchors.bottom: sliderArea.top
                             hoverEnabled: true
                             acceptedButtons: Qt.LeftButton | Qt.RightButton
                             cursorShape: Qt.PointingHandCursor
@@ -422,14 +488,31 @@ ApplicationWindow {
                             }
                         }
 
-                        // Subtle Solo pill when this tile is soloed.
+                        // Hover remove button for user-added custom sounds.
+                        ToolButton {
+                            visible: soundTile.custom && (soundTile.hovered || soundTile.selected)
+                            anchors.top: parent.top
+                            anchors.left: parent.left
+                            anchors.topMargin: 6
+                            anchors.leftMargin: 6
+                            width: 26
+                            height: 26
+                            padding: 0
+                            focusPolicy: Qt.NoFocus
+                            text: "×"
+                            font.pixelSize: 14
+                            Accessible.name: qsTr("Remove custom sound")
+                            onClicked: backend.removeCustomSound(soundTile.soundId)
+                        }
+
+                        // Solo badge.
                         Rectangle {
                             visible: backend.soloedSoundId === soundTile.soundId
                             anchors.top: parent.top
                             anchors.right: parent.right
-                            anchors.topMargin: 8
-                            anchors.rightMargin: 8
-                            width: soloBadgeLabel.implicitWidth + 12
+                            anchors.topMargin: 10
+                            anchors.rightMargin: 10
+                            width: soloBadgeLabel.implicitWidth + 14
                             height: 20
                             radius: 10
                             color: theme.accent
@@ -444,58 +527,60 @@ ApplicationWindow {
                             }
                         }
 
-                        // Subtle hover remove button for user-added custom sounds.
-                        ToolButton {
-                            visible: soundTile.custom && (soundTile.hovered || soundTile.selected)
-                            anchors.top: parent.top
-                            anchors.left: parent.left
-                            anchors.topMargin: 4
-                            anchors.leftMargin: 4
-                            width: 26
-                            height: 26
-                            padding: 0
-                            focusPolicy: Qt.NoFocus
-                            text: "×"
-                            font.pixelSize: 14
-                            Accessible.name: qsTr("Remove custom sound")
-                            onClicked: backend.removeCustomSound(soundTile.soundId)
-                        }
-
-                        // Circular active halo + centered monochrome line icon.
-                        Rectangle {
-                            id: iconHalo
+                        // Acoustic dual-ring halo scaled subtly by the channel's live volume.
+                        Item {
+                            id: iconStage
                             anchors.horizontalCenter: parent.horizontalCenter
                             anchors.top: parent.top
-                            anchors.topMargin: 22
-                            width: 96
-                            height: 96
-                            radius: 48
-                            color: soundTile.active ? win.activeHalo : "transparent"
+                            anchors.topMargin: 18
+                            width: 98
+                            height: 98
 
-                            Behavior on color { ColorAnimation { duration: 180 } }
-
-                            TintedIcon {
+                            Rectangle {
                                 anchors.centerIn: parent
-                                source: "qrc:/icons/" + soundTile.iconKey + ".svg"
-                                iconSize: 54
-                                color: soundTile.active ? theme.accent : theme.foreground
-                                opacity: soundTile.active ? 1.0 : 0.85
+                                width: 98
+                                height: 98
+                                radius: 49
+                                color: win.activeHaloOuter
+                                opacity: soundTile.active ? (0.45 + 0.55 * soundTile.volume) : 0.0
+                                scale: soundTile.active ? (0.90 + 0.12 * soundTile.volume) : 0.82
+
+                                Behavior on opacity { NumberAnimation { duration: 180 } }
+                                Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                            }
+
+                            Rectangle {
+                                anchors.centerIn: parent
+                                width: 78
+                                height: 78
+                                radius: 39
+                                color: soundTile.active ? win.activeHaloInner : "transparent"
+
+                                Behavior on color { ColorAnimation { duration: 160 } }
+
+                                TintedIcon {
+                                    anchors.centerIn: parent
+                                    source: "qrc:/icons/" + soundTile.iconKey + ".svg"
+                                    iconSize: 48
+                                    color: soundTile.active ? theme.accent : theme.foreground
+                                    opacity: soundTile.active ? 1.0 : 0.78
+                                }
                             }
                         }
 
-                        // Sound name.
+                        // Sound label.
                         Label {
                             id: tileLabel
-                            anchors.top: iconHalo.bottom
-                            anchors.topMargin: 16
+                            anchors.top: iconStage.bottom
+                            anchors.topMargin: 8
                             anchors.left: parent.left
                             anchors.right: parent.right
-                            anchors.leftMargin: 10
-                            anchors.rightMargin: 10
+                            anchors.leftMargin: 12
+                            anchors.rightMargin: 12
                             horizontalAlignment: Text.AlignHCenter
                             elide: Text.ElideRight
                             text: soundTile.name
-                            font.pixelSize: 17
+                            font.pixelSize: 16
                             font.weight: soundTile.active ? Font.Medium : Font.Normal
                             color: soundTile.active ? theme.foreground : win.mutedText
                         }
@@ -513,196 +598,278 @@ ApplicationWindow {
                             color: theme.colors.red
                         }
 
-                        // Slim, quiet per-sound volume slider at the bottom of the tile.
-                        Slider {
-                            id: tileSlider
-                            objectName: "soundSlider_" + soundTile.soundId
+                        // Tactile fader bar + quiet live percentage readout.
+                        RowLayout {
+                            id: sliderArea
                             anchors.bottom: parent.bottom
-                            anchors.bottomMargin: 18
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            width: Math.min(parent.width - 36, 204)
-                            height: 26
-                            from: 0.0
-                            to: 1.0
-                            stepSize: 0.01
-                            value: soundTile.volume
-                            focusPolicy: Qt.NoFocus
-                            Accessible.name: soundTile.name
-                            onMoved: {
-                                soundGrid.currentIndex = soundTile.index
-                                backend.setSoundVolume(soundTile.soundId, value)
-                                if (!soundTile.active && value > 0.01)
-                                    backend.toggleSound(soundTile.soundId)
-                            }
+                            anchors.bottomMargin: 14
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.leftMargin: 20
+                            anchors.rightMargin: 20
+                            spacing: 8
 
-                            background: Rectangle {
-                                x: tileSlider.leftPadding
-                                y: tileSlider.topPadding + tileSlider.availableHeight / 2 - height / 2
-                                implicitWidth: 180
-                                implicitHeight: 6
-                                width: tileSlider.availableWidth
-                                height: implicitHeight
-                                radius: 3
-                                color: win.inactiveTrack
+                            Slider {
+                                id: tileSlider
+                                objectName: "soundSlider_" + soundTile.soundId
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 24
+                                from: 0.0
+                                to: 1.0
+                                stepSize: 0.01
+                                value: soundTile.volume
+                                focusPolicy: Qt.NoFocus
+                                Accessible.name: soundTile.name
+                                onMoved: {
+                                    soundGrid.currentIndex = soundTile.index
+                                    backend.setSoundVolume(soundTile.soundId, value)
+                                    if (!soundTile.active && value > 0.01)
+                                        backend.toggleSound(soundTile.soundId)
+                                }
 
-                                Rectangle {
-                                    width: tileSlider.visualPosition * parent.width
-                                    height: parent.height
-                                    radius: 3
+                                background: Rectangle {
+                                    x: tileSlider.leftPadding
+                                    y: tileSlider.topPadding + tileSlider.availableHeight / 2 - height / 2
+                                    implicitWidth: 140
+                                    implicitHeight: 5
+                                    width: tileSlider.availableWidth
+                                    height: implicitHeight
+                                    radius: 2.5
+                                    color: win.inactiveTrack
+
+                                    Rectangle {
+                                        width: tileSlider.visualPosition * parent.width
+                                        height: parent.height
+                                        radius: 2.5
+                                        color: soundTile.active ? theme.accent : win.inactiveFill
+                                    }
+                                }
+
+                                handle: Rectangle {
+                                    x: tileSlider.leftPadding + tileSlider.visualPosition * (tileSlider.availableWidth - width)
+                                    y: tileSlider.topPadding + tileSlider.availableHeight / 2 - height / 2
+                                    implicitWidth: tileSlider.pressed || soundTile.hovered ? 15 : 11
+                                    implicitHeight: tileSlider.pressed || soundTile.hovered ? 15 : 11
+                                    radius: width / 2
                                     color: soundTile.active ? theme.accent : win.inactiveFill
+                                    opacity: soundTile.active || soundTile.hovered || tileSlider.pressed ? 1.0 : 0.65
                                 }
                             }
 
-                            handle: Rectangle {
-                                x: tileSlider.leftPadding + tileSlider.visualPosition * (tileSlider.availableWidth - width)
-                                y: tileSlider.topPadding + tileSlider.availableHeight / 2 - height / 2
-                                implicitWidth: tileSlider.pressed || soundTile.hovered ? 16 : 12
-                                implicitHeight: tileSlider.pressed || soundTile.hovered ? 16 : 12
-                                radius: width / 2
-                                color: soundTile.active ? theme.accent : win.inactiveFill
-                                opacity: soundTile.active || soundTile.hovered || tileSlider.pressed ? 1.0 : 0.6
+                            Label {
+                                Layout.preferredWidth: 34
+                                horizontalAlignment: Text.AlignRight
+                                font.pixelSize: 11
+                                font.weight: soundTile.active ? Font.Medium : Font.Normal
+                                color: soundTile.active ? theme.accent : win.subtleText
+                                opacity: soundTile.active || soundTile.hovered ? 1.0 : 0.0
+                                text: win.formatPercent(soundTile.volume)
+
+                                Behavior on opacity { NumberAnimation { duration: 140 } }
                             }
                         }
                     }
                 }
             }
 
-            // Calm bottom transport bar matching the reference layout.
-            Rectangle {
+            // Floating Transport Dock.
+            Item {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 62
-                color: win.barSurface
+                Layout.preferredHeight: 82
 
                 Rectangle {
-                    anchors.top: parent.top
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    height: 1
-                    color: win.hairline
-                }
-
-                // Quiet left status readout.
-                Label {
-                    objectName: "statusLabel"
-                    anchors.left: parent.left
-                    anchors.leftMargin: 20
-                    anchors.verticalCenter: parent.verticalCenter
-                    font.pixelSize: 12
-                    color: win.mutedText
-                    text: backend.activeCount > 0
-                        ? qsTr("%Ln sounds active", "", backend.activeCount)
-                        : qsTr("No sounds active")
-                }
-
-                // Centered transport cluster: Master Volume | Circular Play/Pause | Sleep Timer.
-                RowLayout {
+                    id: transportDock
                     anchors.centerIn: parent
-                    spacing: 20
+                    width: Math.min(parent.width - 40, dockRow.implicitWidth + 36)
+                    height: 58
+                    radius: 29
+                    color: win.dockSurface
+                    border.width: 1
+                    border.color: win.dockBorder
 
-                    // Master volume popover trigger.
-                    Item {
-                        id: volumeButton
-                        objectName: "volumeButton"
-                        Layout.preferredWidth: 36
-                        Layout.preferredHeight: 36
-                        Accessible.role: Accessible.Button
-                        Accessible.name: qsTr("Master volume")
+                    RowLayout {
+                        id: dockRow
+                        anchors.centerIn: parent
+                        spacing: 16
+
+                        // Quiet mix status readout.
+                        Label {
+                            objectName: "statusLabel"
+                            Layout.minimumWidth: 112
+                            font.pixelSize: 12
+                            color: win.mutedText
+                            text: backend.activeCount > 0
+                                ? qsTr("%Ln sounds active", "", backend.activeCount)
+                                : qsTr("No sounds active")
+                        }
 
                         Rectangle {
-                            anchors.fill: parent
-                            radius: 18
-                            color: volMouse.containsMouse || volumePopup.opened ? win.hoverSurface : "transparent"
+                            Layout.preferredWidth: 1
+                            Layout.preferredHeight: 22
+                            color: win.hairline
                         }
 
-                        TintedIcon {
-                            anchors.centerIn: parent
-                            source: "qrc:/icons/volume.svg"
-                            iconSize: 20
-                            color: theme.foreground
+                        // Inline master volume control (collapses to popover on narrow windows).
+                        RowLayout {
+                            spacing: 8
+
+                            Item {
+                                id: volumeButton
+                                objectName: "volumeButton"
+                                Layout.preferredWidth: 32
+                                Layout.preferredHeight: 32
+                                Accessible.role: Accessible.Button
+                                Accessible.name: qsTr("Master volume")
+
+                                Rectangle {
+                                    anchors.fill: parent
+                                    radius: 16
+                                    color: volMouse.containsMouse || volumePopup.opened ? win.tileHoverSurface : "transparent"
+                                }
+
+                                TintedIcon {
+                                    anchors.centerIn: parent
+                                    source: "qrc:/icons/volume.svg"
+                                    iconSize: 18
+                                    color: theme.foreground
+                                }
+
+                                MouseArea {
+                                    id: volMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: volumePopup.opened ? volumePopup.close() : volumePopup.open()
+                                }
+                            }
+
+                            Slider {
+                                id: inlineMasterSlider
+                                visible: win.width >= 640
+                                Layout.preferredWidth: 100
+                                Layout.preferredHeight: 24
+                                from: 0.0
+                                to: 1.0
+                                stepSize: 0.01
+                                value: backend.masterVolume
+                                focusPolicy: Qt.NoFocus
+                                Accessible.name: qsTr("Master volume")
+                                onMoved: backend.setMasterVolume(value)
+
+                                background: Rectangle {
+                                    x: inlineMasterSlider.leftPadding
+                                    y: inlineMasterSlider.topPadding + inlineMasterSlider.availableHeight / 2 - height / 2
+                                    implicitWidth: 100
+                                    implicitHeight: 4
+                                    width: inlineMasterSlider.availableWidth
+                                    height: implicitHeight
+                                    radius: 2
+                                    color: win.inactiveTrack
+
+                                    Rectangle {
+                                        width: inlineMasterSlider.visualPosition * parent.width
+                                        height: parent.height
+                                        radius: 2
+                                        color: theme.accent
+                                    }
+                                }
+
+                                handle: Rectangle {
+                                    x: inlineMasterSlider.leftPadding + inlineMasterSlider.visualPosition * (inlineMasterSlider.availableWidth - width)
+                                    y: inlineMasterSlider.topPadding + inlineMasterSlider.availableHeight / 2 - height / 2
+                                    implicitWidth: 12
+                                    implicitHeight: 12
+                                    radius: 6
+                                    color: theme.accent
+                                }
+                            }
+
+                            Label {
+                                visible: win.width >= 640
+                                Layout.preferredWidth: 34
+                                font.pixelSize: 11
+                                color: win.mutedText
+                                text: win.formatPercent(backend.masterVolume)
+                            }
                         }
 
-                        MouseArea {
-                            id: volMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: volumePopup.opened ? volumePopup.close() : volumePopup.open()
+                        // Primary circular Play / Pause anchor.
+                        AbstractButton {
+                            id: playButton
+                            objectName: "playButton"
+                            implicitWidth: 44
+                            implicitHeight: 44
+                            Layout.preferredWidth: 44
+                            Layout.preferredHeight: 44
+                            padding: 0
+                            focusPolicy: Qt.NoFocus
+                            Accessible.name: backend.playing ? qsTr("Pause") : qsTr("Play")
+                            onClicked: backend.togglePlayback()
+
+                            background: Rectangle {
+                                radius: 22
+                                color: theme.accent
+                                opacity: playButton.down ? 0.84 : 1.0
+                            }
+
+                            contentItem: Item {
+                                TintedIcon {
+                                    objectName: "playIcon"
+                                    anchors.centerIn: parent
+                                    anchors.horizontalCenterOffset: backend.playing ? 0 : 1
+                                    source: backend.playing ? "qrc:/icons/pause.svg" : "qrc:/icons/play.svg"
+                                    iconSize: 20
+                                    color: theme.accentForeground
+                                }
+                            }
                         }
-                    }
 
-                    // Prominent circular Play / Pause button.
-                    AbstractButton {
-                        id: playButton
-                        objectName: "playButton"
-                        implicitWidth: 44
-                        implicitHeight: 44
-                        Layout.preferredWidth: 44
-                        Layout.preferredHeight: 44
-                        padding: 0
-                        focusPolicy: Qt.NoFocus
-                        Accessible.name: backend.playing ? qsTr("Pause") : qsTr("Play")
-                        onClicked: backend.togglePlayback()
+                        // Sleep timer button + live countdown readout.
+                        Item {
+                            id: timerButton
+                            objectName: "timerButton"
+                            Layout.preferredWidth: backend.sleepTimerActive ? (timerRow.implicitWidth + 18) : 34
+                            Layout.preferredHeight: 34
+                            Accessible.role: Accessible.Button
+                            Accessible.name: qsTr("Sleep timer")
 
-                        background: Rectangle {
-                            radius: 22
-                            color: theme.accent
-                            opacity: playButton.down ? 0.85 : 1.0
-                        }
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: 17
+                                color: backend.sleepTimerActive
+                                    ? win.activeHaloInner
+                                    : (timerMouse.containsMouse || sleepPopup.opened ? win.tileHoverSurface : "transparent")
+                            }
 
-                        contentItem: Item {
-                            TintedIcon {
-                                objectName: "playIcon"
+                            RowLayout {
+                                id: timerRow
                                 anchors.centerIn: parent
-                                anchors.horizontalCenterOffset: backend.playing ? 0 : 1
-                                source: backend.playing ? "qrc:/icons/pause.svg" : "qrc:/icons/play.svg"
-                                iconSize: 20
-                                color: theme.accentForeground
+                                spacing: 6
+
+                                TintedIcon {
+                                    source: "qrc:/icons/clock.svg"
+                                    iconSize: 18
+                                    color: backend.sleepTimerActive ? theme.accent : theme.foreground
+                                }
+
+                                Label {
+                                    visible: backend.sleepTimerActive
+                                    font.pixelSize: 12
+                                    font.weight: Font.Medium
+                                    color: theme.accent
+                                    text: win.formatCountdown(backend.sleepRemainingSeconds)
+                                }
+                            }
+
+                            MouseArea {
+                                id: timerMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: sleepPopup.opened ? sleepPopup.close() : sleepPopup.open()
                             }
                         }
                     }
-
-                    // Sleep timer / more options button.
-                    Item {
-                        id: timerButton
-                        objectName: "timerButton"
-                        Layout.preferredWidth: 36
-                        Layout.preferredHeight: 36
-                        Accessible.role: Accessible.Button
-                        Accessible.name: qsTr("Sleep timer")
-
-                        Rectangle {
-                            anchors.fill: parent
-                            radius: 18
-                            color: timerMouse.containsMouse || sleepPopup.opened ? win.hoverSurface : "transparent"
-                        }
-
-                        TintedIcon {
-                            anchors.centerIn: parent
-                            source: backend.sleepTimerActive ? "qrc:/icons/clock.svg" : "qrc:/icons/dots.svg"
-                            iconSize: 20
-                            color: backend.sleepTimerActive ? theme.accent : theme.foreground
-                        }
-
-                        MouseArea {
-                            id: timerMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: sleepPopup.opened ? sleepPopup.close() : sleepPopup.open()
-                        }
-                    }
-                }
-
-                // Quiet right countdown readout when sleep timer is active.
-                Label {
-                    visible: backend.sleepTimerActive
-                    anchors.right: parent.right
-                    anchors.rightMargin: 20
-                    anchors.verticalCenter: parent.verticalCenter
-                    font.pixelSize: 12
-                    font.weight: Font.Medium
-                    color: theme.accent
-                    text: win.formatCountdown(backend.sleepRemainingSeconds)
                 }
             }
         }
@@ -712,9 +879,9 @@ ApplicationWindow {
     Popup {
         id: presetsPopup
         objectName: "presetsPopup"
-        x: win.rightToLeft ? win.width - width - 16 : 16
-        y: 48
-        width: 276
+        x: win.rightToLeft ? win.width - width - 24 : 24
+        y: 56
+        width: 284
         modal: false
         focus: true
         padding: 14
@@ -722,7 +889,7 @@ ApplicationWindow {
             color: theme.background
             border.color: theme.colors.selection
             border.width: 1
-            radius: theme.radius > 0 ? theme.radius : 10
+            radius: Math.min(12, win.cardRadius)
         }
 
         ColumnLayout {
@@ -746,8 +913,8 @@ ApplicationWindow {
 
                     Layout.fillWidth: true
                     Layout.preferredHeight: 36
-                    radius: Math.min(8, theme.radius > 0 ? theme.radius : 8)
-                    color: isCurrent ? win.activeHalo : (presetRowHover.containsMouse ? win.hoverSurface : "transparent")
+                    radius: 8
+                    color: isCurrent ? win.activeHaloInner : (presetRowHover.containsMouse ? win.tileHoverSurface : "transparent")
 
                     MouseArea {
                         id: presetRowHover
@@ -843,8 +1010,8 @@ ApplicationWindow {
     Popup {
         id: menuPopup
         objectName: "menuPopup"
-        x: win.rightToLeft ? 16 : win.width - width - 16
-        y: 48
+        x: win.rightToLeft ? 18 : win.width - width - 18
+        y: 56
         width: 280
         modal: false
         focus: true
@@ -853,7 +1020,7 @@ ApplicationWindow {
             color: theme.background
             border.color: theme.colors.selection
             border.width: 1
-            radius: theme.radius > 0 ? theme.radius : 10
+            radius: Math.min(12, win.cardRadius)
         }
 
         component MenuToggleRow: Rectangle {
@@ -864,8 +1031,8 @@ ApplicationWindow {
 
             Layout.fillWidth: true
             Layout.preferredHeight: 38
-            radius: Math.min(6, theme.radius > 0 ? theme.radius : 6)
-            color: toggleMouse.containsMouse ? win.hoverSurface : "transparent"
+            radius: 7
+            color: toggleMouse.containsMouse ? win.tileHoverSurface : "transparent"
 
             MouseArea {
                 id: toggleMouse
@@ -920,8 +1087,8 @@ ApplicationWindow {
 
             Layout.fillWidth: true
             Layout.preferredHeight: 36
-            radius: Math.min(6, theme.radius > 0 ? theme.radius : 6)
-            color: rowEnabled && actionMouse.containsMouse ? win.hoverSurface : "transparent"
+            radius: 7
+            color: rowEnabled && actionMouse.containsMouse ? win.tileHoverSurface : "transparent"
             opacity: rowEnabled ? 1.0 : 0.4
 
             MouseArea {
@@ -1037,13 +1204,13 @@ ApplicationWindow {
         }
     }
 
-    // Master volume popover anchored above the bottom bar.
+    // Master volume popover (also accessible on narrow windows).
     Popup {
         id: volumePopup
         objectName: "volumePopup"
         x: Math.round((win.width - width) / 2)
-        y: win.height - height - 70
-        width: 260
+        y: win.height - height - 82
+        width: 268
         modal: false
         focus: true
         padding: 14
@@ -1051,7 +1218,7 @@ ApplicationWindow {
             color: theme.background
             border.color: theme.colors.selection
             border.width: 1
-            radius: theme.radius > 0 ? theme.radius : 10
+            radius: Math.min(12, win.cardRadius)
         }
 
         RowLayout {
@@ -1096,7 +1263,7 @@ ApplicationWindow {
         anchors.centerIn: Overlay.overlay
         modal: true
         focus: true
-        padding: 20
+        padding: 22
         Overlay.modal: Rectangle {
             color: theme.light ? Qt.rgba(0, 0, 0, 0.25) : Qt.rgba(0, 0, 0, 0.55)
         }
@@ -1104,7 +1271,7 @@ ApplicationWindow {
             color: theme.background
             border.color: theme.colors.selection
             border.width: 1
-            radius: theme.radius > 0 ? theme.radius : 10
+            radius: Math.min(12, win.cardRadius)
         }
 
         ColumnLayout {
@@ -1221,7 +1388,7 @@ ApplicationWindow {
             color: theme.background
             border.color: theme.colors.selection
             border.width: 1
-            radius: theme.radius > 0 ? theme.radius : 10
+            radius: Math.min(12, win.cardRadius)
         }
 
         ColumnLayout {
