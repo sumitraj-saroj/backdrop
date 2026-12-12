@@ -91,6 +91,7 @@ struct RecentMix {
 
 class Backend : public QObject {
     Q_OBJECT
+    friend class BackdropTests;
     Q_PROPERTY(QAbstractItemModel *sounds READ sounds CONSTANT)
     Q_PROPERTY(bool playing READ playing NOTIFY playingChanged)
     Q_PROPERTY(double masterVolume READ masterVolume NOTIFY masterVolumeChanged)
@@ -110,6 +111,10 @@ class Backend : public QObject {
     Q_PROPERTY(QVariantList recentMixes READ recentMixes NOTIFY recentMixesChanged)
     Q_PROPERTY(bool reduceMotion READ reduceMotion NOTIFY reduceMotionChanged)
     Q_PROPERTY(bool miniMode READ miniMode NOTIFY miniModeChanged)
+    Q_PROPERTY(bool driftMode READ driftMode NOTIFY driftModeChanged)
+    Q_PROPERTY(bool oneShotsEnabled READ oneShotsEnabled NOTIFY oneShotsChanged)
+    Q_PROPERTY(double oneShotsIntensity READ oneShotsIntensity NOTIFY oneShotsChanged)
+    Q_PROPERTY(QVariantMap oneShotEvents READ oneShotEvents NOTIFY oneShotsChanged)
 
 public:
     explicit Backend(const QString &stateFile = {}, const QString &soundsDir = {},
@@ -135,6 +140,10 @@ public:
     QVariantList recentMixes() const;
     bool reduceMotion() const { return m_reduceMotion; }
     bool miniMode() const { return m_miniMode; }
+    bool driftMode() const { return m_driftMode; }
+    bool oneShotsEnabled() const { return m_oneShotsEnabled; }
+    double oneShotsIntensity() const { return m_oneShotsIntensity; }
+    QVariantMap oneShotEvents() const;
     AudioMixer *mixer() { return &m_mixer; }
 
     Q_INVOKABLE void togglePlayback();
@@ -151,6 +160,15 @@ public:
     Q_INVOKABLE void setReduceMotion(bool enabled);
     Q_INVOKABLE void setMiniMode(bool enabled);
     Q_INVOKABLE void toggleMiniMode();
+    Q_INVOKABLE void setDriftMode(bool enabled);
+    Q_INVOKABLE void setOneShotsEnabled(bool enabled);
+    Q_INVOKABLE void setOneShotsIntensity(double intensity);
+    Q_INVOKABLE void setOneShotEventEnabled(const QString &eventId, bool enabled);
+    Q_INVOKABLE void triggerOneShotNow(const QString &eventId);
+    Q_INVOKABLE void surpriseMe();
+    Q_INVOKABLE QString exportMixString() const;
+    Q_INVOKABLE void copyMixToClipboard() const;
+    Q_INVOKABLE bool importMixString(const QString &mixString);
     Q_INVOKABLE void startSleepTimer(int minutes);
     Q_INVOKABLE void cancelSleepTimer();
     Q_INVOKABLE void setWindowSize(int width, int height);
@@ -188,6 +206,8 @@ signals:
     void recentMixesChanged();
     void reduceMotionChanged();
     void miniModeChanged();
+    void driftModeChanged();
+    void oneShotsChanged();
 
 private:
     void loadState();
@@ -195,6 +215,10 @@ private:
     void sortPresets();
     void applyMixVolumes(const QHash<QString, double> &volumes, int fadeMs);
     void recordRecentMix(const QString &labelOverride = {});
+    void syncLivingSoundTimers();
+    void applyDriftStep();
+    void scheduleNextOneShot();
+    void triggerRandomOneShot();
     void scheduleSave();
     void syncMixerAll();
     void pauseWithFade(int fadeMs);
@@ -212,6 +236,10 @@ private:
     bool m_keepPlayingOnClose = false;
     bool m_reduceMotion = false;
     bool m_miniMode = false;
+    bool m_driftMode = false;
+    bool m_oneShotsEnabled = false;
+    double m_oneShotsIntensity = 0.5;
+    QHash<QString, bool> m_oneShotEvents;
     QString m_soloedSoundId;
     QSet<QString> m_preSoloActive;
     int m_sleepRemainingSeconds = 0;
@@ -224,4 +252,6 @@ private:
 
     QTimer m_saveTimer;
     QTimer m_sleepTimer;
+    QTimer m_driftTimer;
+    QTimer m_oneShotTimer;
 };

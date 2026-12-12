@@ -1,12 +1,15 @@
 #include "backend.h"
 
+#include <QClipboard>
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QGuiApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QRandomGenerator>
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <QUuid>
@@ -169,6 +172,16 @@ Backend::Backend(const QString &stateFile, const QString &soundsDir, bool enable
         m_mixer.registerChannel(item.id, fullPath, item.noise);
     }
 
+    m_oneShotEvents = {
+        {QStringLiteral("distant_thunder"), true},
+        {QStringLiteral("bird_call"), true},
+        {QStringLiteral("cricket_burst"), true},
+    };
+    const QDir oneShotsDir(QDir(m_soundsDir).filePath(QStringLiteral("oneshots")));
+    m_mixer.registerOneShot(QStringLiteral("distant_thunder"), oneShotsDir.filePath(QStringLiteral("distant_thunder.ogg")));
+    m_mixer.registerOneShot(QStringLiteral("bird_call"), oneShotsDir.filePath(QStringLiteral("bird_call.ogg")));
+    m_mixer.registerOneShot(QStringLiteral("cricket_burst"), oneShotsDir.filePath(QStringLiteral("cricket_burst.ogg")));
+
     connect(&m_picker, &PortalFilePicker::filePicked, this, &Backend::addCustomSound);
     connect(&m_picker, &PortalFilePicker::errorOccurred, this, [this](const QString &message) {
         if (m_statusError != message) {
@@ -220,6 +233,15 @@ Backend::Backend(const QString &stateFile, const QString &soundsDir, bool enable
         emit sleepTimerChanged();
     });
 
+    m_driftTimer.setInterval(5000);
+    connect(&m_driftTimer, &QTimer::timeout, this, &Backend::applyDriftStep);
+
+    m_oneShotTimer.setSingleShot(true);
+    connect(&m_oneShotTimer, &QTimer::timeout, this, [this] {
+        triggerRandomOneShot();
+        scheduleNextOneShot();
+    });
+
     loadState();
     if (m_presets.empty())
         seedDefaultPresets();
@@ -227,6 +249,7 @@ Backend::Backend(const QString &stateFile, const QString &soundsDir, bool enable
 
     if (m_autoplay && activeCount() > 0)
         play();
+    syncLivingSoundTimers();
 }
 
 Backend::~Backend() {
@@ -319,6 +342,7 @@ void Backend::applyMixVolumes(const QHash<QString, double> &volumes, int fadeMs)
         m_mixer.setPlaying(true, 180);
         emit playingChanged();
     }
+    syncLivingSoundTimers();
 }
 
 void Backend::recordRecentMix(const QString &labelOverride) {
@@ -568,6 +592,7 @@ void Backend::removeCustomSound(const QString &id) {
         }
     }
     emit activeCountChanged();
+    syncLivingSoundTimers();
     scheduleSave();
 }
 
@@ -593,6 +618,7 @@ void Backend::play() {
     m_playing = true;
     m_mixer.setPlaying(true, 180);
     emit playingChanged();
+    syncLivingSoundTimers();
 }
 
 void Backend::pause() {
@@ -609,6 +635,7 @@ void Backend::pauseWithFade(int fadeMs) {
     m_playing = false;
     m_mixer.setPlaying(false, fadeMs);
     emit playingChanged();
+    syncLivingSoundTimers();
 }
 
 void Backend::stopAll() {
@@ -630,6 +657,7 @@ void Backend::stopAll() {
         m_mixer.setPlaying(false, 180);
         emit playingChanged();
     }
+    syncLivingSoundTimers();
     if (anyChanged) {
         if (!m_soloedSoundId.isEmpty()) {
             m_soloedSoundId.clear();
@@ -683,6 +711,7 @@ void Backend::toggleSound(const QString &id) {
         m_mixer.setPlaying(false, 180);
         emit playingChanged();
     }
+    syncLivingSoundTimers();
 }
 
 void Backend::soloSound(const QString &id) {
@@ -717,6 +746,7 @@ void Backend::soloSound(const QString &id) {
             }
         }
         scheduleSave();
+        syncLivingSoundTimers();
         return;
     }
 
@@ -749,6 +779,7 @@ void Backend::soloSound(const QString &id) {
         m_mixer.setPlaying(true, 180);
         emit playingChanged();
     }
+    syncLivingSoundTimers();
     scheduleSave();
 }
 
@@ -821,6 +852,211 @@ void Backend::toggleMiniMode() {
     setMiniMode(!m_miniMode);
 }
 
+QVariantMap Backend::oneShotEvents() const {
+    QVariantMap map;
+    for (auto it = m_oneShotEvents.begin(); it != m_oneShotEvents.end(); ++it)
+        map.insert(it.key(), it.value());
+    return map;
+}
+
+void Backend::setDriftMode(bool enabled) {
+    if (m_driftMode == enabled)
+        return;
+    m_driftMode = enabled;
+    if (!m_driftMode) {
+        for (const auto &item : m_model.items()) {
+            if (item.active)
+                m_mixer.setChannelState(item.id, true, static_cast<float>(item.volume), 1000);
+        }
+    }
+    syncLivingSoundTimers();
+    emit driftModeChanged();
+    scheduleSave();
+}
+
+void Backend::setOneShotsEnabled(bool enabled) {
+    if (m_oneShotsEnabled == enabled)
+        return;
+    m_oneShotsEnabled = enabled;
+    syncLivingSoundTimers();
+    emit oneShotsChanged();
+    scheduleSave();
+}
+
+void Backend::setOneShotsIntensity(double intensity) {
+    const double clamped = std::clamp(intensity, 0.0, 1.0);
+    if (qFuzzyCompare(m_oneShotsIntensity, clamped))
+        return;
+    m_oneShotsIntensity = clamped;
+    syncLivingSoundTimers();
+    emit oneShotsChanged();
+    scheduleSave();
+}
+
+void Backend::setOneShotEventEnabled(const QString &eventId, bool enabled) {
+    if (!m_oneShotEvents.contains(eventId) || m_oneShotEvents.value(eventId) == enabled)
+        return;
+    m_oneShotEvents[eventId] = enabled;
+    syncLivingSoundTimers();
+    emit oneShotsChanged();
+    scheduleSave();
+}
+
+void Backend::triggerOneShotNow(const QString &eventId) {
+    if (!m_oneShotEvents.contains(eventId))
+        return;
+    const double gain = std::clamp(0.32 + 0.43 * m_oneShotsIntensity, 0.1, 0.85);
+    const double pan = (QRandomGenerator::global()->generateDouble() * 1.4) - 0.7;
+    m_mixer.triggerOneShot(eventId, static_cast<float>(gain), static_cast<float>(pan));
+}
+
+void Backend::surpriseMe() {
+    // Curated compatible sound groups so random mixes always sound cohesive.
+    static const QList<QStringList> groups = {
+        {QStringLiteral("rain"), QStringLiteral("thunderstorm"), QStringLiteral("cafe"), QStringLiteral("brown_noise")},
+        {QStringLiteral("forest"), QStringLiteral("river"), QStringLiteral("wind"), QStringLiteral("crickets")},
+        {QStringLiteral("campfire"), QStringLiteral("crickets"), QStringLiteral("wind"), QStringLiteral("river")},
+        {QStringLiteral("ocean"), QStringLiteral("wind"), QStringLiteral("rain"), QStringLiteral("pink_noise")},
+        {QStringLiteral("rain"), QStringLiteral("wind"), QStringLiteral("white_noise"), QStringLiteral("brown_noise")},
+    };
+
+    if (activeCount() > 0 && m_currentPreset.isEmpty())
+        recordRecentMix();
+
+    auto *rng = QRandomGenerator::global();
+    QStringList pool = groups[rng->bounded(groups.size())];
+    std::shuffle(pool.begin(), pool.end(), *rng);
+    const int count = 2 + rng->bounded(3); // 2 to 4 sounds
+
+    QHash<QString, double> vols;
+    for (int i = 0; i < std::min(count, static_cast<int>(pool.size())); ++i) {
+        const double vol = std::round((0.35 + rng->generateDouble() * 0.32) * 100.0) / 100.0;
+        vols.insert(pool[i], vol);
+    }
+
+    applyMixVolumes(vols, 1000);
+    m_currentPreset.clear();
+    recordRecentMix();
+    emit presetsChanged();
+    scheduleSave();
+}
+
+QString Backend::exportMixString() const {
+    QStringList parts;
+    for (const auto &item : m_model.items()) {
+        if (item.active && !item.custom) {
+            const int pct = std::clamp(qRound(item.volume * 100.0), 1, 100);
+            parts << (item.id + ":" + QString::number(pct));
+        }
+    }
+    if (parts.isEmpty())
+        return {};
+    return QStringLiteral("backdrop://") + parts.join(',');
+}
+
+void Backend::copyMixToClipboard() const {
+    const QString text = exportMixString();
+    if (!text.isEmpty() && QGuiApplication::clipboard())
+        QGuiApplication::clipboard()->setText(text);
+}
+
+bool Backend::importMixString(const QString &mixString) {
+    QString trimmed = mixString.trimmed();
+    if (!trimmed.startsWith(QStringLiteral("backdrop://"), Qt::CaseInsensitive))
+        return false;
+    trimmed.remove(0, 11);
+    if (trimmed.isEmpty())
+        return false;
+
+    QHash<QString, double> parsed;
+    const QStringList tokens = trimmed.split(',', Qt::SkipEmptyParts);
+    for (const QString &token : tokens) {
+        const QStringList pair = token.split(':');
+        if (pair.size() != 2)
+            continue;
+        const QString id = pair[0].trimmed();
+        if (m_model.indexOf(id) < 0)
+            continue;
+        bool ok = false;
+        const double pct = pair[1].trimmed().toDouble(&ok);
+        if (!ok || !std::isfinite(pct) || pct <= 0.0)
+            continue;
+        parsed.insert(id, std::clamp(pct, 0.0, 100.0) / 100.0);
+    }
+
+    if (parsed.isEmpty())
+        return false;
+
+    if (activeCount() > 0 && m_currentPreset.isEmpty())
+        recordRecentMix();
+
+    applyMixVolumes(parsed, 1000);
+    m_currentPreset.clear();
+    recordRecentMix();
+    emit presetsChanged();
+    scheduleSave();
+    return true;
+}
+
+void Backend::syncLivingSoundTimers() {
+    if (m_playing && m_driftMode && activeCount() > 0) {
+        if (!m_driftTimer.isActive())
+            m_driftTimer.start();
+    } else {
+        m_driftTimer.stop();
+    }
+
+    const bool anyEvent = std::any_of(m_oneShotEvents.constBegin(), m_oneShotEvents.constEnd(),
+                                      [](bool on) { return on; });
+    if (m_playing && m_oneShotsEnabled && anyEvent) {
+        if (!m_oneShotTimer.isActive())
+            scheduleNextOneShot();
+    } else {
+        m_oneShotTimer.stop();
+    }
+}
+
+void Backend::applyDriftStep() {
+    if (!m_playing || !m_driftMode)
+        return;
+    auto *rng = QRandomGenerator::global();
+    for (const auto &item : m_model.items()) {
+        if (!item.active)
+            continue;
+        const double factor = 0.90 + 0.20 * rng->generateDouble();
+        const double target = std::clamp(item.volume * factor, 0.0, 1.0);
+        m_mixer.setChannelState(item.id, true, static_cast<float>(target), 4000);
+    }
+}
+
+void Backend::scheduleNextOneShot() {
+    if (!m_playing || !m_oneShotsEnabled)
+        return;
+    // Higher intensity yields shorter gaps: ~4-10s at 1.0, ~10-22s at 0.5, ~22-38s at 0.0.
+    const int minMs = static_cast<int>(22000.0 - 18000.0 * m_oneShotsIntensity);
+    const int spanMs = static_cast<int>(16000.0 - 10000.0 * m_oneShotsIntensity);
+    const int delay = minMs + QRandomGenerator::global()->bounded(std::max(1000, spanMs));
+    m_oneShotTimer.start(delay);
+}
+
+void Backend::triggerRandomOneShot() {
+    if (!m_playing || !m_oneShotsEnabled)
+        return;
+    QStringList enabled;
+    for (auto it = m_oneShotEvents.constBegin(); it != m_oneShotEvents.constEnd(); ++it) {
+        if (it.value())
+            enabled << it.key();
+    }
+    if (enabled.isEmpty())
+        return;
+    auto *rng = QRandomGenerator::global();
+    const QString &chosen = enabled[rng->bounded(enabled.size())];
+    const double baseGain = 0.25 + 0.45 * m_oneShotsIntensity;
+    const double gain = std::clamp(baseGain * (0.75 + 0.35 * rng->generateDouble()), 0.1, 0.85);
+    const double pan = (rng->generateDouble() * 1.5) - 0.75;
+    m_mixer.triggerOneShot(chosen, static_cast<float>(gain), static_cast<float>(pan));
+}
+
 void Backend::startSleepTimer(int minutes) {
     const int clamped = std::clamp(minutes, 1, 480);
     m_sleepRemainingSeconds = clamped * 60;
@@ -873,6 +1109,9 @@ QByteArray Backend::statusJson() const {
         {"keepPlayingOnClose", m_keepPlayingOnClose},
         {"reduceMotion", m_reduceMotion},
         {"miniMode", m_miniMode},
+        {"driftMode", m_driftMode},
+        {"oneShotsEnabled", m_oneShotsEnabled},
+        {"oneShotsIntensity", m_oneShotsIntensity},
         {"sleepRemainingSeconds", m_sleepRemainingSeconds},
         {"activeCount", activeCount()},
         {"currentPreset", m_currentPreset},
@@ -934,6 +1173,19 @@ void Backend::loadState() {
         m_reduceMotion = root["reduceMotion"].toBool();
     if (root.contains("miniMode") && root["miniMode"].isBool())
         m_miniMode = root["miniMode"].toBool();
+    if (root.contains("driftMode") && root["driftMode"].isBool())
+        m_driftMode = root["driftMode"].toBool();
+    if (root.contains("oneShotsEnabled") && root["oneShotsEnabled"].isBool())
+        m_oneShotsEnabled = root["oneShotsEnabled"].toBool();
+    if (root.contains("oneShotsIntensity") && root["oneShotsIntensity"].isDouble())
+        m_oneShotsIntensity = std::clamp(root["oneShotsIntensity"].toDouble(), 0.0, 1.0);
+    if (root.contains("oneShotEvents") && root["oneShotEvents"].isObject()) {
+        const QJsonObject evObj = root["oneShotEvents"].toObject();
+        for (auto it = m_oneShotEvents.begin(); it != m_oneShotEvents.end(); ++it) {
+            if (evObj.contains(it.key()) && evObj[it.key()].isBool())
+                it.value() = evObj[it.key()].toBool();
+        }
+    }
     if (root.contains("windowWidth") && root["windowWidth"].isDouble())
         m_windowWidth = std::clamp(root["windowWidth"].toInt(), 360, 2000);
     if (root.contains("windowHeight") && root["windowHeight"].isDouble())
@@ -1077,6 +1329,10 @@ void Backend::saveStateNow() {
         });
     }
 
+    QJsonObject oneShotEventsObj;
+    for (auto it = m_oneShotEvents.constBegin(); it != m_oneShotEvents.constEnd(); ++it)
+        oneShotEventsObj[it.key()] = it.value();
+
     const QJsonObject root{
         {"version", 1},
         {"masterVolume", m_masterVolume},
@@ -1084,6 +1340,10 @@ void Backend::saveStateNow() {
         {"keepPlayingOnClose", m_keepPlayingOnClose},
         {"reduceMotion", m_reduceMotion},
         {"miniMode", m_miniMode},
+        {"driftMode", m_driftMode},
+        {"oneShotsEnabled", m_oneShotsEnabled},
+        {"oneShotsIntensity", m_oneShotsIntensity},
+        {"oneShotEvents", oneShotEventsObj},
         {"windowWidth", m_windowWidth},
         {"windowHeight", m_windowHeight},
         {"currentPreset", m_currentPreset},
