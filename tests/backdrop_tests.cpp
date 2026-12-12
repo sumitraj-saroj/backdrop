@@ -767,8 +767,127 @@ private slots:
         QVERIFY(!backend.playing());
         QCOMPARE(backend.activeCount(), 0);
 
+        // M toggles mini mode and back without warnings.
+        auto *miniBar = item(window->contentItem(), "miniBar");
+        QVERIFY(miniBar);
+        QVERIFY(!miniBar->property("visible").toBool());
+        QTest::keyClick(window, 'm');
+        QVERIFY(backend.miniMode());
+        QVERIFY(miniBar->property("visible").toBool());
+        QTest::keyClick(window, 'm');
+        QVERIFY(!backend.miniMode());
+        QVERIFY(!miniBar->property("visible").toBool());
+
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);
+    }
+
+    void smoothPresetCrossfadeRampsOverOneSecond() {
+        AudioMixer mixer(false);
+        mixer.registerChannel("white", {}, AudioMixer::NoiseKind::White);
+        mixer.setMasterVolume(1.0f);
+        mixer.setPlaying(true, 5);
+
+        std::vector<float> warmup(1024 * 2, 0.0f);
+        mixer.renderFrames(warmup.data(), 1024);
+
+        // Ramp white noise up over 1000 ms.
+        mixer.setChannelState("white", true, 1.0f, 1000);
+        auto measureRms = [&](int frames) {
+            std::vector<float> buf(static_cast<size_t>(frames) * 2, 0.0f);
+            mixer.renderFrames(buf.data(), frames);
+            double sumSq = 0.0;
+            for (float s : buf)
+                sumSq += static_cast<double>(s) * s;
+            return std::sqrt(sumSq / static_cast<double>(buf.size()));
+        };
+
+        const double earlyRms = measureRms(2048);
+        std::vector<float> midSkip((AudioMixer::SampleRate / 2) * 2, 0.0f);
+        mixer.renderFrames(midSkip.data(), AudioMixer::SampleRate / 2);
+        const double midRms = measureRms(4096);
+        std::vector<float> endSkip((AudioMixer::SampleRate / 2) * 2, 0.0f);
+        mixer.renderFrames(endSkip.data(), AudioMixer::SampleRate / 2);
+        const double fullRms = measureRms(4096);
+
+        QVERIFY(earlyRms < midRms);
+        QVERIFY(midRms < fullRms);
+        QVERIFY(midRms > fullRms * 0.35 && midRms < fullRms * 0.75);
+    }
+
+    void favoritesRecentsMiniModeAndReduceMotion() {
+        QTemporaryDir dir;
+        const QString statePath = dir.filePath("state.json");
+        const QString soundsDir = QFileInfo(QFINDTESTDATA("../sounds/rain.ogg")).absolutePath();
+
+        // Old state.json without Phase 1 keys loads with safe defaults.
+        QVERIFY(write(statePath, R"({"version":1,"masterVolume":0.7})"));
+        {
+            Backend backend(statePath, soundsDir, false);
+            QVERIFY(!backend.reduceMotion());
+            QVERIFY(!backend.miniMode());
+            QCOMPARE(backend.masterVolume(), 0.7);
+
+            // Favorite pins preset to top.
+            backend.togglePresetFavorite("Sleep");
+            QCOMPARE(backend.presets().first().toMap()["name"].toString(), QString("Sleep"));
+            QVERIFY(backend.presets().first().toMap()["favorite"].toBool());
+
+            // Custom mix paused gets recorded in recents; preset also gets recorded.
+            backend.toggleSound("wind");
+            backend.toggleSound("cafe");
+            backend.pause();
+            QCOMPARE(backend.recentMixes().size(), 1);
+            QVERIFY(backend.applyPreset("Deep Focus"));
+            QCOMPARE(backend.recentMixes().size(), 2);
+            QCOMPARE(backend.recentMixes().first().toMap()["label"].toString(), QString("Deep Focus"));
+
+            // Apply previous recent custom mix (index 1).
+            QVERIFY(backend.applyRecentMix(1));
+            QCOMPARE(backend.activeCount(), 2);
+            QVERIFY(backend.currentPreset().isEmpty());
+
+            backend.setReduceMotion(true);
+            backend.setMiniMode(true);
+            const QJsonObject st = QJsonDocument::fromJson(backend.statusJson()).object();
+            QVERIFY(st["reduceMotion"].toBool());
+            QVERIFY(st["miniMode"].toBool());
+            backend.saveStateNow();
+        }
+
+        // Persisted flags, pinned favorite, and recents reload cleanly.
+        Backend restored(statePath, soundsDir, false);
+        QVERIFY(restored.reduceMotion());
+        QVERIFY(restored.miniMode());
+        QCOMPARE(restored.presets().first().toMap()["name"].toString(), QString("Sleep"));
+        QVERIFY(restored.presets().first().toMap()["favorite"].toBool());
+        QCOMPARE(restored.recentMixes().size(), 2);
+
+        restored.clearRecentMixes();
+        QCOMPARE(restored.recentMixes().size(), 0);
+
+        // CLI IPC "mini" toggles miniMode via CliServer.
+        const QString sockName = dir.filePath("mini.sock");
+        CliServer server(&restored, sockName);
+        QVERIFY(server.isListening());
+        QLocalSocket client;
+        client.connectToServer(sockName);
+        QTRY_COMPARE(client.state(), QLocalSocket::ConnectedState);
+        client.write("mini\n");
+        client.flush();
+        QTRY_VERIFY(client.bytesAvailable() > 0);
+        const QJsonObject miniReply = QJsonDocument::fromJson(client.readAll()).object();
+        QVERIFY(!miniReply["miniMode"].toBool());
+        QVERIFY(!restored.miniMode());
+
+        // When no server is listening, --mini sets launchMini instead of failing.
+        char arg0[] = "backdrop";
+        char arg1[] = "--mini";
+        char *argv[] = {arg0, arg1};
+        bool launchMini = false;
+        const auto guiLaunch = handleCliArguments(2, argv, dir.filePath("absent.sock"), &launchMini);
+        QVERIFY(!guiLaunch.has_value());
+        QVERIFY(launchMini);
     }
 };
 

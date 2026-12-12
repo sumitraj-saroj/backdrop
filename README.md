@@ -12,7 +12,8 @@ A calm, lightweight ambient sound mixer built for [Omarchy](https://omarchy.org/
 - **Live Omarchy language**: follows `~/.config/omarchy/language` with English (`en`), Danish (`da`), and Arabic (`ar`, full RTL mirroring).
 - **Sleep timer**: 15 / 30 / 45 / 60 minute presets with a smooth 5-second fade-out.
 - **MPRIS2 integration**: exposes `org.mpris.MediaPlayer2.backdrop` so media keys and the Omarchy bar can pause/resume and display the active mix.
-- **CLI control**: `backdrop --toggle`, `--play`, `--pause`, `--stop`, `--status [--json]`, `--version`.
+- **CLI control**: `backdrop --toggle`, `--play`, `--pause`, `--stop`, `--preset NAME`, `--timer MIN`, `--volume VAL`, `--mini`, `--raise`, `--quit`, `--status [--json]`, `--version`.
+- **Look and feel**: subtle per-sound accent animations (scaled by volume, paused when hidden/paused or when **Reduce motion** is enabled), compact **Mini mode** (`M` / `--mini`), favorite pinned presets, recent mixes, and ~1 second smooth preset crossfades.
 - **State persistence**: atomically saves your mix, volumes, autoplay preference, and window size to `$XDG_CONFIG_HOME/backdrop/state.json`. Restores paused by default unless Autoplay is enabled.
 
 ## Keyboard Shortcuts
@@ -24,6 +25,11 @@ A calm, lightweight ambient sound mixer built for [Omarchy](https://omarchy.org/
 | `Enter` | Toggle selected sound |
 | `Left` / `Right` (or `H` / `L`) | Adjust selected sound volume |
 | `+` / `-` | Adjust master volume |
+| `1`–`9` / `P` | Switch mix presets |
+| `S` | Solo selected sound |
+| `F` | Filter active sounds |
+| `M` | Toggle mini mode |
+| `A` | Add custom sound |
 | `X` | Stop and clear all active sounds |
 | `T` | Open or close sleep timer |
 | `?` | Show or hide shortcuts |
@@ -76,12 +82,19 @@ The bar widget shows live playback status and sleep timer countdown, lets you le
 ./build/backdrop
 ```
 
-## Hyprland Keybinding
+## Hyprland Keybinding & Window Rules
 
 Bind a key in `~/.config/hypr/bindings.lua` to toggle Backdrop playback from anywhere:
 
 ```lua
 o.bind("SUPER ALT, B", "Toggle Backdrop", "exec", "backdrop --toggle")
+```
+
+To float Backdrop neatly (recommended if you use Mini mode with `backdrop --mini` or `M`), add a window rule in `~/.config/hypr/windows.conf`:
+
+```ini
+windowrulev2 = float, class:^(backdrop)$
+windowrulev2 = center, class:^(backdrop)$
 ```
 
 ## Contributing Translations

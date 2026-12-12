@@ -2,6 +2,13 @@
 
 ## v0.3.0 — In Progress
 
+### Phase 1: Look and Feel
+- Added per-sound accent-colored ambient animations on active tiles (scaled by volume, driven by a single shared timer only while playing, visible, and **Reduce motion** is off).
+- Added a global **Reduce motion** setting persisted in `state.json`.
+- Added **Mini mode** (`M` shortcut, top-bar toggle, and `--mini` CLI flag) with a compact transport bar and clickable active sound chips.
+- Added preset favorites (star to pin to the top) and a recent mixes list in the presets popover.
+- Added ~1 second smooth channel crossfades when switching presets or recent mixes.
+
 ### Phase 0 Fixes
 - Replaced `softClip` threshold discontinuity with a continuous soft knee at `0.8` and added continuity tests.
 - Added a ~200 ms equal-power loop crossfade at the wrap point during decoding and added wrap-point continuity tests.
