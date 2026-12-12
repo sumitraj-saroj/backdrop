@@ -1011,6 +1011,9 @@ ApplicationWindow {
         modal: true
         focus: true
         padding: 20
+        Overlay.modal: Rectangle {
+            color: theme.light ? Qt.rgba(0, 0, 0, 0.25) : Qt.rgba(0, 0, 0, 0.55)
+        }
         background: Rectangle {
             color: theme.background
             border.color: theme.colors.selection
@@ -1125,6 +1128,9 @@ ApplicationWindow {
         modal: true
         focus: true
         padding: 24
+        Overlay.modal: Rectangle {
+            color: theme.light ? Qt.rgba(0, 0, 0, 0.25) : Qt.rgba(0, 0, 0, 0.55)
+        }
         background: Rectangle {
             color: theme.background
             border.color: theme.colors.selection
