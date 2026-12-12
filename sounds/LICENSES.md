@@ -1,6 +1,6 @@
 # Sound Licenses
 
-All bundled audio files in `sounds/` are strictly **CC0 1.0 Universal** or **Public Domain** (no attribution-required or non-commercial licenses). Each file is a genuine field recording converted to 44.1 kHz stereo Ogg Vorbis, seamlessly looped, and loudness-normalized to -12 LUFS with `ffmpeg`.
+All bundled audio files in `sounds/` are strictly **CC0 1.0 Universal** or **Public Domain** (no attribution-required or non-commercial licenses). Each file is a genuine field recording encoded as 44.1 kHz stereo Ogg Vorbis with `ffmpeg`, loudness-normalized, and seamlessly loop-crossfaded at decode time in `src/mixer.cpp`.
 
 White noise, pink noise, and brown noise are generated in real time by the audio mixer (`src/mixer.cpp`) and do not require audio files.
 
