@@ -516,11 +516,10 @@ private slots:
         QCOMPARE(backend.activeCount(), 1);
         QCOMPARE(statusLabel->property("text").toString(), QString("1 sound active"));
 
-        // The highlighted play button caption reads on the accent.
-        auto *button = item(window->contentItem(), "playButton");
-        QVERIFY(button);
-        QCOMPARE(button->property("contentItem").value<QQuickItem *>()->property("color").value<QColor>(),
-                 theme.accentForeground());
+        // The circular play button icon reads on the accent.
+        auto *playIcon = item(window->contentItem(), "playIcon");
+        QVERIFY(playIcon);
+        QCOMPARE(playIcon->property("color").value<QColor>(), theme.accentForeground());
 
         // T opens the sleep timer popup, Escape closes it.
         auto *sleepPopup = window->findChild<QObject *>("sleepPopup");

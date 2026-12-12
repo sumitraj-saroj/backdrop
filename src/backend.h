@@ -126,8 +126,8 @@ private:
     bool m_autoplay = false;
     int m_sleepRemainingSeconds = 0;
     QString m_statusError;
-    int m_windowWidth = 440;
-    int m_windowHeight = 640;
+    int m_windowWidth = 840;
+    int m_windowHeight = 580;
 
     QTimer m_saveTimer;
     QTimer m_sleepTimer;

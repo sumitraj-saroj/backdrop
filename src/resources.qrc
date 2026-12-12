@@ -5,5 +5,23 @@
         <file alias="i18n/en.json">i18n/en.json</file>
         <file alias="i18n/da.json">i18n/da.json</file>
         <file alias="i18n/ar.json">i18n/ar.json</file>
+        <file alias="icons/rain.svg">icons/rain.svg</file>
+        <file alias="icons/thunderstorm.svg">icons/thunderstorm.svg</file>
+        <file alias="icons/wind.svg">icons/wind.svg</file>
+        <file alias="icons/ocean.svg">icons/ocean.svg</file>
+        <file alias="icons/forest.svg">icons/forest.svg</file>
+        <file alias="icons/campfire.svg">icons/campfire.svg</file>
+        <file alias="icons/cafe.svg">icons/cafe.svg</file>
+        <file alias="icons/crickets.svg">icons/crickets.svg</file>
+        <file alias="icons/river.svg">icons/river.svg</file>
+        <file alias="icons/white_noise.svg">icons/white_noise.svg</file>
+        <file alias="icons/pink_noise.svg">icons/pink_noise.svg</file>
+        <file alias="icons/brown_noise.svg">icons/brown_noise.svg</file>
+        <file alias="icons/play.svg">icons/play.svg</file>
+        <file alias="icons/pause.svg">icons/pause.svg</file>
+        <file alias="icons/volume.svg">icons/volume.svg</file>
+        <file alias="icons/menu.svg">icons/menu.svg</file>
+        <file alias="icons/dots.svg">icons/dots.svg</file>
+        <file alias="icons/clock.svg">icons/clock.svg</file>
     </qresource>
 </RCC>
