@@ -45,6 +45,14 @@ ApplicationWindow {
 
     onWidthChanged: backend.setWindowSize(width, height)
     onHeightChanged: backend.setWindowSize(width, height)
+    onClosing: function(close) {
+        if (backend.keepPlayingOnClose && backend.playing) {
+            close.accepted = false
+            win.hide()
+        } else {
+            Qt.quit()
+        }
+    }
 
     function formatCountdown(totalSeconds) {
         const _lang = translator.language
@@ -735,6 +743,17 @@ ApplicationWindow {
                 onToggled: backend.setAutoplay(checked)
             }
 
+            Switch {
+                id: backgroundSwitch
+                objectName: "backgroundSwitch"
+                Layout.fillWidth: true
+                text: qsTr("Keep playing when closed")
+                checked: backend.keepPlayingOnClose
+                focusPolicy: Qt.NoFocus
+                font.pixelSize: 13
+                onToggled: backend.setKeepPlayingOnClose(checked)
+            }
+
             Rectangle {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 1
@@ -777,6 +796,15 @@ ApplicationWindow {
                     menuPopup.close()
                     help.open()
                 }
+            }
+
+            Button {
+                Layout.fillWidth: true
+                flat: true
+                Material.roundedScale: theme.radius
+                focusPolicy: Qt.NoFocus
+                text: qsTr("Quit")
+                onClicked: Qt.quit()
             }
         }
     }

@@ -56,6 +56,9 @@ void printHelp() {
         "  --pause         Pause playback on the running instance\n"
         "  --stop          Stop and silence all active sounds\n"
         "  --preset NAME   Apply a saved mix preset by name\n"
+        "  --volume VAL    Set master volume (0-100, or +5 / -5)\n"
+        "  --raise         Show and focus the running window\n"
+        "  --quit          Quit the running instance\n"
         "  --status        Print current playback status\n"
         "  --json          Format status output as JSON\n"
         "  -v, --version   Show version and exit\n"
@@ -94,6 +97,16 @@ std::optional<int> handleCliArguments(int argc, char *argv[], const QString &soc
                 return 1;
             }
             action = "preset:" + QString::fromLocal8Bit(argv[++i]);
+        } else if (arg == "--volume") {
+            if (i + 1 >= argc) {
+                std::fprintf(stderr, "backdrop: --volume requires a value (e.g. 80, +5, -5)\n");
+                return 1;
+            }
+            action = "volume:" + QString::fromLocal8Bit(argv[++i]);
+        } else if (arg == "--raise") {
+            action = "raise";
+        } else if (arg == "--quit") {
+            action = "quit";
         } else if (arg == "--status") {
             action = "status";
         } else if (arg.startsWith('-')) {
@@ -108,6 +121,18 @@ std::optional<int> handleCliArguments(int argc, char *argv[], const QString &soc
 
     const QString sock = socketOverride.isEmpty() ? defaultBackdropSocketName() : socketOverride;
     return sendCommand(sock, action.toUtf8(), json);
+}
+
+bool tryRaiseRunningInstance(const QString &socketOverride) {
+    const QString sock = socketOverride.isEmpty() ? defaultBackdropSocketName() : socketOverride;
+    QLocalSocket socket;
+    socket.connectToServer(sock);
+    if (!socket.waitForConnected(150))
+        return false;
+    socket.write("raise\n");
+    socket.flush();
+    socket.waitForReadyRead(300);
+    return true;
 }
 
 CliServer::CliServer(Backend *backend, const QString &socketName, QObject *parent)
@@ -145,8 +170,22 @@ void CliServer::handleConnection() {
                 m_backend->stopAll();
             else if (cmd.startsWith("preset:"))
                 m_backend->applyPreset(QString::fromUtf8(cmd.mid(7)));
-            else if (cmd == "raise")
+            else if (cmd.startsWith("volume:")) {
+                const QString arg = QString::fromUtf8(cmd.mid(7)).trimmed();
+                bool ok = false;
+                if (arg.startsWith('+') || arg.startsWith('-')) {
+                    const double delta = arg.toDouble(&ok) / 100.0;
+                    if (ok)
+                        m_backend->setMasterVolume(m_backend->masterVolume() + delta);
+                } else {
+                    const double pct = arg.toDouble(&ok);
+                    if (ok)
+                        m_backend->setMasterVolume(pct / 100.0);
+                }
+            } else if (cmd == "raise")
                 emit raiseRequested();
+            else if (cmd == "quit")
+                emit quitRequested();
 
             client->write(m_backend->statusJson() + '\n');
             client->flush();

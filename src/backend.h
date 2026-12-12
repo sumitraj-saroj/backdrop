@@ -62,6 +62,7 @@ class Backend : public QObject {
     Q_PROPERTY(bool playing READ playing NOTIFY playingChanged)
     Q_PROPERTY(double masterVolume READ masterVolume NOTIFY masterVolumeChanged)
     Q_PROPERTY(bool autoplay READ autoplay NOTIFY autoplayChanged)
+    Q_PROPERTY(bool keepPlayingOnClose READ keepPlayingOnClose NOTIFY keepPlayingOnCloseChanged)
     Q_PROPERTY(int activeCount READ activeCount NOTIFY activeCountChanged)
     Q_PROPERTY(int sleepRemainingSeconds READ sleepRemainingSeconds NOTIFY sleepTimerChanged)
     Q_PROPERTY(bool sleepTimerActive READ sleepTimerActive NOTIFY sleepTimerChanged)
@@ -81,6 +82,7 @@ public:
     bool playing() const { return m_playing; }
     double masterVolume() const { return m_masterVolume; }
     bool autoplay() const { return m_autoplay; }
+    bool keepPlayingOnClose() const { return m_keepPlayingOnClose; }
     int activeCount() const;
     int sleepRemainingSeconds() const { return m_sleepRemainingSeconds; }
     bool sleepTimerActive() const { return m_sleepRemainingSeconds > 0; }
@@ -100,6 +102,7 @@ public:
     Q_INVOKABLE void setSoundVolume(const QString &id, double volume);
     Q_INVOKABLE void setMasterVolume(double volume);
     Q_INVOKABLE void setAutoplay(bool enabled);
+    Q_INVOKABLE void setKeepPlayingOnClose(bool enabled);
     Q_INVOKABLE void startSleepTimer(int minutes);
     Q_INVOKABLE void cancelSleepTimer();
     Q_INVOKABLE void setWindowSize(int width, int height);
@@ -119,6 +122,7 @@ signals:
     void playingChanged();
     void masterVolumeChanged();
     void autoplayChanged();
+    void keepPlayingOnCloseChanged();
     void activeCountChanged();
     void sleepTimerChanged();
     void statusErrorChanged();
@@ -139,6 +143,7 @@ private:
     bool m_playing = false;
     double m_masterVolume = 0.8;
     bool m_autoplay = false;
+    bool m_keepPlayingOnClose = false;
     int m_sleepRemainingSeconds = 0;
     QString m_statusError;
     int m_windowWidth = 960;

@@ -20,7 +20,12 @@ int main(int argc, char *argv[]) {
     if (const auto exitCode = handleCliArguments(argc, argv))
         return *exitCode;
 
+    const bool isOffscreenLook = !qEnvironmentVariable("OMARCHY_LOOK_SCREENSHOT").isEmpty();
+    if (!isOffscreenLook && tryRaiseRunningInstance())
+        return 0;
+
     QGuiApplication app(argc, argv);
+    app.setQuitOnLastWindowClosed(false);
     app.setApplicationName("backdrop");
     app.setApplicationVersion("0.1.0");
 
@@ -36,8 +41,6 @@ int main(int argc, char *argv[]) {
     // re-evaluated when the Omarchy language changes.
     Translator translator;
     app.installTranslator(&translator);
-
-    const bool isOffscreenLook = !qEnvironmentVariable("OMARCHY_LOOK_SCREENSHOT").isEmpty();
 
     Theme theme;
     Backend backend({}, {}, !isOffscreenLook);
@@ -61,6 +64,7 @@ int main(int argc, char *argv[]) {
             window->raise();
             window->requestActivate();
         });
+        QObject::connect(&cliServer, &CliServer::quitRequested, &app, &QCoreApplication::quit);
         QObject::connect(&mpris, &MprisController::raiseRequested, window, [window] {
             window->show();
             window->raise();

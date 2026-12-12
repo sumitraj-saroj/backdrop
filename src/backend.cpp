@@ -410,6 +410,14 @@ void Backend::setAutoplay(bool enabled) {
     scheduleSave();
 }
 
+void Backend::setKeepPlayingOnClose(bool enabled) {
+    if (m_keepPlayingOnClose == enabled)
+        return;
+    m_keepPlayingOnClose = enabled;
+    emit keepPlayingOnCloseChanged();
+    scheduleSave();
+}
+
 void Backend::startSleepTimer(int minutes) {
     const int clamped = std::clamp(minutes, 1, 480);
     m_sleepRemainingSeconds = clamped * 60;
@@ -458,6 +466,7 @@ QByteArray Backend::statusJson() const {
         {"playing", m_playing},
         {"masterVolume", m_masterVolume},
         {"autoplay", m_autoplay},
+        {"keepPlayingOnClose", m_keepPlayingOnClose},
         {"sleepRemainingSeconds", m_sleepRemainingSeconds},
         {"activeCount", activeCount()},
         {"currentPreset", m_currentPreset},
@@ -507,6 +516,8 @@ void Backend::loadState() {
         m_masterVolume = std::clamp(root["masterVolume"].toDouble(), 0.0, 1.0);
     if (root.contains("autoplay") && root["autoplay"].isBool())
         m_autoplay = root["autoplay"].toBool();
+    if (root.contains("keepPlayingOnClose") && root["keepPlayingOnClose"].isBool())
+        m_keepPlayingOnClose = root["keepPlayingOnClose"].toBool();
     if (root.contains("windowWidth") && root["windowWidth"].isDouble())
         m_windowWidth = std::clamp(root["windowWidth"].toInt(), 360, 2000);
     if (root.contains("windowHeight") && root["windowHeight"].isDouble())
@@ -582,6 +593,7 @@ void Backend::saveStateNow() {
         {"version", 1},
         {"masterVolume", m_masterVolume},
         {"autoplay", m_autoplay},
+        {"keepPlayingOnClose", m_keepPlayingOnClose},
         {"windowWidth", m_windowWidth},
         {"windowHeight", m_windowHeight},
         {"currentPreset", m_currentPreset},

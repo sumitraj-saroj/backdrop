@@ -11,6 +11,7 @@ class Backend;
 // --stop, --status) without needing a display. Returns an exit code when the
 // command was handled, or std::nullopt when the GUI should launch.
 std::optional<int> handleCliArguments(int argc, char *argv[], const QString &socketOverride = {});
+bool tryRaiseRunningInstance(const QString &socketOverride = {});
 
 QString defaultBackdropSocketName();
 
@@ -28,6 +29,7 @@ public:
 
 signals:
     void raiseRequested();
+    void quitRequested();
 
 private:
     void handleConnection();
