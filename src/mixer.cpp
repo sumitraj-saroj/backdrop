@@ -312,7 +312,7 @@ float AudioMixer::nextNoiseSample(NoiseKind kind, NoiseState &s) {
     const float w = nextWhite(s.rng);
     switch (kind) {
     case NoiseKind::White:
-        return w * 0.20f;
+        return w * 0.28f;
     case NoiseKind::Pink: {
         // Paul Kellet's refined pink noise filter.
         s.b0 = 0.99886f * s.b0 + w * 0.0555179f;
@@ -321,13 +321,13 @@ float AudioMixer::nextNoiseSample(NoiseKind kind, NoiseState &s) {
         s.b3 = 0.86650f * s.b3 + w * 0.3104856f;
         s.b4 = 0.55000f * s.b4 + w * 0.5329522f;
         s.b5 = -0.7616f * s.b5 - w * 0.0168980f;
-        const float pink = (s.b0 + s.b1 + s.b2 + s.b3 + s.b4 + s.b5 + s.b6 + w * 0.5362f) * 0.055f;
+        const float pink = (s.b0 + s.b1 + s.b2 + s.b3 + s.b4 + s.b5 + s.b6 + w * 0.5362f) * 0.085f;
         s.b6 = w * 0.115926f;
         return pink;
     }
     case NoiseKind::Brown:
         s.brown = (s.brown + 0.02f * w) / 1.02f;
-        return s.brown * 1.6f;
+        return s.brown * 2.2f;
     case NoiseKind::None:
         return 0.0f;
     }
