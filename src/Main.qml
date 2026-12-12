@@ -21,7 +21,7 @@ ApplicationWindow {
 
     readonly property bool rightToLeft: Qt.application.layoutDirection === Qt.RightToLeft
     readonly property bool textInputFocused: presetNameField.activeFocus || customMinutesInput.activeFocus || importMixField.activeFocus
-    readonly property bool shortcutsEnabled: !textInputFocused && !sleepPopup.opened && !oneShotsPopup.opened && !help.opened
+    readonly property bool shortcutsEnabled: !textInputFocused && !sleepPopup.opened && !oneShotsPopup.opened && !focusPopup.opened && !breathingPopup.opened && !help.opened && !backend.sleepMode
     readonly property bool gridShortcutsEnabled: shortcutsEnabled && !backend.miniMode
     property real ambientPhase: 0.0
 
@@ -126,6 +126,26 @@ ApplicationWindow {
         return Math.round(value * 100).toLocaleString(Qt.locale(), 'f', 0) + "%"
     }
 
+    function formatClock(hour, minute) {
+        const h = hour < 10 ? "0" + hour : "" + hour
+        const m = minute < 10 ? "0" + minute : "" + minute
+        return h + ":" + m
+    }
+
+    function focusStageLabel(stage) {
+        if (stage === "work") return qsTr("Focus")
+        if (stage === "break") return qsTr("Break")
+        if (stage === "long_break") return qsTr("Long break")
+        return qsTr("Focus")
+    }
+
+    function presetNames() {
+        const list = []
+        for (let i = 0; i < backend.presets.length; ++i)
+            list.push(backend.presets[i].name)
+        return list
+    }
+
     function selectedSoundId() {
         const idx = soundGrid.currentIndex
         if (idx < 0 || idx >= soundGrid.count)
@@ -151,7 +171,11 @@ ApplicationWindow {
     Shortcut { sequence: "Q"; enabled: win.shortcutsEnabled; onActivated: Qt.quit() }
     Shortcut { sequence: "Space"; enabled: win.shortcutsEnabled; onActivated: backend.togglePlayback() }
     Shortcut { sequence: "X"; enabled: win.shortcutsEnabled; onActivated: backend.stopAll() }
-    Shortcut { sequence: "T"; enabled: !win.textInputFocused && !help.opened && !backend.miniMode; onActivated: sleepPopup.opened ? sleepPopup.close() : sleepPopup.open() }
+    Shortcut { sequence: "Escape"; enabled: backend.sleepMode; onActivated: backend.setSleepMode(false) }
+    Shortcut { sequence: "T"; enabled: !win.textInputFocused && !help.opened && !backend.miniMode && !backend.sleepMode; onActivated: sleepPopup.opened ? sleepPopup.close() : sleepPopup.open() }
+    Shortcut { sequence: "O"; enabled: !win.textInputFocused && !help.opened && !backend.miniMode && !backend.sleepMode; onActivated: focusPopup.opened ? focusPopup.close() : focusPopup.open() }
+    Shortcut { sequence: "B"; enabled: !win.textInputFocused && !help.opened && !backend.miniMode && !backend.sleepMode; onActivated: breathingPopup.opened ? breathingPopup.close() : breathingPopup.open() }
+    Shortcut { sequence: "N"; enabled: !win.textInputFocused && !help.opened && !backend.miniMode && !sleepPopup.opened && !focusPopup.opened && !breathingPopup.opened; onActivated: backend.setSleepMode(!backend.sleepMode) }
     Shortcut { sequence: "P"; enabled: win.gridShortcutsEnabled; onActivated: presetsPopup.opened ? presetsPopup.close() : presetsPopup.open() }
     Shortcut { sequence: "F"; enabled: win.gridShortcutsEnabled; onActivated: backend.setActiveOnly(!backend.activeOnly) }
     Shortcut { sequence: "R"; enabled: win.shortcutsEnabled; onActivated: backend.surpriseMe() }
@@ -246,7 +270,7 @@ ApplicationWindow {
         ColumnLayout {
             anchors.fill: parent
             spacing: 0
-            visible: !backend.miniMode
+            visible: !backend.miniMode && !backend.sleepMode
 
             // Architectural top bar: left wordmark + preset/filter pills, right add + menu.
             Item {
@@ -398,6 +422,58 @@ ApplicationWindow {
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             onClicked: backend.surpriseMe()
+                        }
+                    }
+
+                    Item {
+                        id: focusButton
+                        objectName: "focusButton"
+                        Layout.preferredWidth: focusPillRow.implicitWidth + 22
+                        Layout.preferredHeight: 30
+                        Accessible.role: Accessible.Button
+                        Accessible.name: qsTr("Focus session")
+
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: 15
+                            color: backend.focusActive
+                                ? win.activeHaloInner
+                                : (focusHover.containsMouse || focusPopup.opened ? win.tileHoverSurface : win.tileRestSurface)
+                            border.width: 1
+                            border.color: backend.focusActive ? win.tileBorderActive : win.tileBorderRest
+
+                            Behavior on color { ColorAnimation { duration: backend.reduceMotion ? 0 : 140 } }
+                        }
+
+                        RowLayout {
+                            id: focusPillRow
+                            anchors.centerIn: parent
+                            spacing: 6
+
+                            Rectangle {
+                                visible: backend.focusActive
+                                Layout.preferredWidth: 6
+                                Layout.preferredHeight: 6
+                                radius: 3
+                                color: theme.accent
+                            }
+
+                            Label {
+                                text: backend.focusActive
+                                    ? (win.focusStageLabel(backend.focusStage) + " " + win.formatCountdown(backend.focusRemainingSeconds))
+                                    : qsTr("Focus")
+                                font.pixelSize: 12
+                                font.weight: Font.Medium
+                                color: backend.focusActive ? theme.accent : (focusHover.containsMouse ? theme.accent : win.mutedText)
+                            }
+                        }
+
+                        MouseArea {
+                            id: focusHover
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: focusPopup.opened ? focusPopup.close() : focusPopup.open()
                         }
                     }
 
@@ -1368,6 +1444,113 @@ ApplicationWindow {
                 }
             }
         }
+
+        // Dark, minimal Sleep mode view.
+        Rectangle {
+            id: sleepOverlay
+            objectName: "sleepOverlay"
+            visible: backend.sleepMode && !backend.miniMode
+            anchors.fill: parent
+            color: "#050507"
+
+            property string clockText: Qt.formatTime(new Date(), "HH:mm")
+
+            Timer {
+                interval: 15000
+                repeat: true
+                running: sleepOverlay.visible && !backend.sleepTimerActive && win.visible
+                triggeredOnStart: true
+                onTriggered: sleepOverlay.clockText = Qt.formatTime(new Date(), "HH:mm")
+            }
+
+            ColumnLayout {
+                anchors.centerIn: parent
+                spacing: 18
+                width: Math.min(parent.width - 48, 460)
+
+                Label {
+                    Layout.alignment: Qt.AlignHCenter
+                    text: backend.sleepTimerActive
+                        ? win.formatCountdown(backend.sleepRemainingSeconds)
+                        : sleepOverlay.clockText
+                    font.pixelSize: 64
+                    font.weight: Font.Light
+                    color: "#e6e6e9"
+                }
+
+                Label {
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.fillWidth: true
+                    horizontalAlignment: Text.AlignHCenter
+                    elide: Text.ElideRight
+                    text: backend.activeSummary.length > 0 ? backend.activeSummary : qsTr("No sounds active")
+                    font.pixelSize: 14
+                    color: Qt.rgba(0.9, 0.9, 0.92, 0.6)
+                }
+
+                Label {
+                    visible: backend.wakeEnabled
+                    Layout.alignment: Qt.AlignHCenter
+                    text: qsTr("Wake at %1").arg(win.formatClock(backend.wakeHour, backend.wakeMinute))
+                    font.pixelSize: 13
+                    color: theme.accent
+                }
+
+                RowLayout {
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.topMargin: 10
+                    spacing: 12
+
+                    Rectangle {
+                        Layout.preferredWidth: 110
+                        Layout.preferredHeight: 40
+                        radius: 20
+                        color: sleepPlayMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(1, 1, 1, 0.08)
+
+                        Label {
+                            anchors.centerIn: parent
+                            text: backend.playing ? qsTr("Pause") : qsTr("Play")
+                            font.pixelSize: 13
+                            font.weight: Font.Medium
+                            color: "#e6e6e9"
+                        }
+
+                        MouseArea {
+                            id: sleepPlayMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: backend.togglePlayback()
+                        }
+                    }
+
+                    Rectangle {
+                        objectName: "exitSleepModeButton"
+                        Layout.preferredWidth: exitSleepLabel.implicitWidth + 32
+                        Layout.preferredHeight: 40
+                        radius: 20
+                        color: exitSleepMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(1, 1, 1, 0.08)
+
+                        Label {
+                            id: exitSleepLabel
+                            anchors.centerIn: parent
+                            text: qsTr("Exit Sleep mode")
+                            font.pixelSize: 13
+                            font.weight: Font.Medium
+                            color: "#e6e6e9"
+                        }
+
+                        MouseArea {
+                            id: exitSleepMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: backend.setSleepMode(false)
+                        }
+                    }
+                }
+            }
+        }
     }
 
     // Presets popover anchored under the top-left Presets pill.
@@ -1873,11 +2056,38 @@ ApplicationWindow {
             }
 
             MenuActionRow {
+                labelText: qsTr("Focus session")
+                shortcutHint: "O"
+                onTriggered: {
+                    menuPopup.close()
+                    focusPopup.open()
+                }
+            }
+
+            MenuActionRow {
                 labelText: qsTr("Sleep timer")
                 shortcutHint: "T"
                 onTriggered: {
                     menuPopup.close()
                     sleepPopup.open()
+                }
+            }
+
+            MenuActionRow {
+                labelText: qsTr("Sleep mode")
+                shortcutHint: "N"
+                onTriggered: {
+                    menuPopup.close()
+                    backend.setSleepMode(true)
+                }
+            }
+
+            MenuActionRow {
+                labelText: qsTr("Breathing guide")
+                shortcutHint: "B"
+                onTriggered: {
+                    menuPopup.close()
+                    breathingPopup.open()
                 }
             }
 
@@ -2286,6 +2496,139 @@ ApplicationWindow {
                     }
                 }
             }
+
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 1
+                color: win.hairline
+            }
+
+            // Gentle sleep fade duration selector.
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 6
+
+                Label {
+                    text: qsTr("Gentle fade")
+                    font.pixelSize: 12
+                    font.weight: Font.Medium
+                    color: win.mutedText
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+
+                    Repeater {
+                        model: [0, 30, 45, 60]
+                        delegate: Rectangle {
+                            required property int modelData
+                            readonly property bool chosen: backend.sleepGentleFadeMinutes === modelData
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 30
+                            radius: 8
+                            color: chosen ? win.activeHaloInner : (fadeOptHover.containsMouse ? win.tileHoverSurface : win.tileRestSurface)
+                            border.width: 1
+                            border.color: chosen ? win.tileBorderActive : win.tileBorderRest
+
+                            Label {
+                                anchors.centerIn: parent
+                                text: modelData === 0 ? qsTr("Off") : qsTr("%Ln min", "", modelData)
+                                font.pixelSize: 11
+                                font.weight: chosen ? Font.Medium : Font.Normal
+                                color: chosen ? theme.accent : theme.foreground
+                            }
+
+                            MouseArea {
+                                id: fadeOptHover
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: backend.setSleepGentleFadeMinutes(modelData)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Optional Wake-me fade-in alarm + Sleep mode button.
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Wake me")
+                    font.pixelSize: 13
+                    color: theme.foreground
+                }
+
+                ToolButton {
+                    enabled: backend.wakeEnabled
+                    padding: 4
+                    focusPolicy: Qt.NoFocus
+                    text: "−"
+                    onClicked: {
+                        let mins = backend.wakeHour * 60 + backend.wakeMinute - 15
+                        if (mins < 0) mins += 1440
+                        backend.setWakeTime(Math.floor(mins / 60), mins % 60)
+                    }
+                }
+
+                Label {
+                    text: win.formatClock(backend.wakeHour, backend.wakeMinute)
+                    font.pixelSize: 13
+                    font.weight: Font.Medium
+                    color: backend.wakeEnabled ? theme.accent : win.mutedText
+                }
+
+                ToolButton {
+                    enabled: backend.wakeEnabled
+                    padding: 4
+                    focusPolicy: Qt.NoFocus
+                    text: "+"
+                    onClicked: {
+                        const mins = (backend.wakeHour * 60 + backend.wakeMinute + 15) % 1440
+                        backend.setWakeTime(Math.floor(mins / 60), mins % 60)
+                    }
+                }
+
+                Switch {
+                    objectName: "wakeSwitch"
+                    checked: backend.wakeEnabled
+                    focusPolicy: Qt.NoFocus
+                    onToggled: backend.setWakeEnabled(checked)
+                }
+            }
+
+            Rectangle {
+                objectName: "enterSleepModeButton"
+                Layout.fillWidth: true
+                Layout.preferredHeight: 36
+                radius: 18
+                color: enterSleepHover.containsMouse ? win.tileHoverSurface : win.tileRestSurface
+                border.width: 1
+                border.color: win.tileBorderRest
+
+                Label {
+                    anchors.centerIn: parent
+                    text: qsTr("Sleep mode")
+                    font.pixelSize: 13
+                    font.weight: Font.Medium
+                    color: theme.foreground
+                }
+
+                MouseArea {
+                    id: enterSleepHover
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        sleepPopup.close()
+                        backend.setSleepMode(true)
+                    }
+                }
+            }
         }
     }
 
@@ -2334,6 +2677,9 @@ ApplicationWindow {
                     { keys: "+ / -", action: qsTr("Adjust master volume") },
                     { keys: "X", action: qsTr("Stop all sounds") },
                     { keys: "T", action: qsTr("Sleep timer") },
+                    { keys: "O", action: qsTr("Focus session") },
+                    { keys: "N", action: qsTr("Sleep mode") },
+                    { keys: "B", action: qsTr("Breathing guide") },
                     { keys: "?", action: qsTr("Show or hide the shortcuts") },
                     { keys: "Q", action: qsTr("Quit") }
                 ]
@@ -2470,6 +2816,319 @@ ApplicationWindow {
                         checked: !!backend.oneShotEvents[modelData.id]
                         focusPolicy: Qt.NoFocus
                         onToggled: backend.setOneShotEventEnabled(modelData.id, checked)
+                    }
+                }
+            }
+        }
+    }
+
+    // Focus session (Pomodoro) configuration and status popup.
+    Popup {
+        id: focusPopup
+        objectName: "focusPopup"
+        anchors.centerIn: Overlay.overlay
+        width: 370
+        modal: true
+        focus: true
+        padding: 20
+
+        Overlay.modal: Rectangle {
+            color: theme.light ? Qt.rgba(0, 0, 0, 0.25) : Qt.rgba(0, 0, 0, 0.55)
+        }
+        background: Rectangle {
+            color: win.dockSurface
+            border.color: win.dockBorder
+            border.width: 1
+            radius: Math.max(16, win.cardRadius)
+        }
+
+        ColumnLayout {
+            width: parent.width
+            spacing: 12
+            LayoutMirroring.enabled: win.rightToLeft
+            LayoutMirroring.childrenInherit: true
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 10
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 2
+
+                    Label {
+                        text: backend.focusActive
+                            ? win.focusStageLabel(backend.focusStage) + " · " + win.formatCountdown(backend.focusRemainingSeconds)
+                            : qsTr("Focus session")
+                        font.pixelSize: 16
+                        font.weight: Font.DemiBold
+                        color: backend.focusActive ? theme.accent : theme.foreground
+                    }
+
+                    Label {
+                        text: backend.focusActive
+                            ? qsTr("Cycle %1 of %2").arg(backend.focusCycle).arg(backend.focusLongBreakInterval)
+                            : qsTr("Timed focus and break intervals")
+                        font.pixelSize: 12
+                        color: win.mutedText
+                    }
+                }
+
+                Button {
+                    objectName: "focusStartStopButton"
+                    text: backend.focusActive ? qsTr("Stop") : qsTr("Start")
+                    Material.roundedScale: theme.radius
+                    focusPolicy: Qt.NoFocus
+                    onClicked: {
+                        if (backend.focusActive)
+                            backend.stopFocusSession()
+                        else
+                            backend.startFocusSession()
+                    }
+                }
+
+                Button {
+                    visible: backend.focusActive
+                    text: qsTr("Skip")
+                    Material.roundedScale: theme.radius
+                    focusPolicy: Qt.NoFocus
+                    onClicked: backend.skipFocusStage()
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 1
+                color: win.hairline
+            }
+
+            GridLayout {
+                Layout.fillWidth: true
+                columns: 2
+                columnSpacing: 12
+                rowSpacing: 8
+
+                Label { text: qsTr("Work (min)"); font.pixelSize: 12; color: win.mutedText }
+                RowLayout {
+                    Layout.alignment: Qt.AlignRight
+                    ToolButton { text: "−"; padding: 2; focusPolicy: Qt.NoFocus; onClicked: backend.setFocusWorkMinutes(backend.focusWorkMinutes - 5) }
+                    Label { text: String(backend.focusWorkMinutes); font.pixelSize: 13; font.weight: Font.Medium; Layout.preferredWidth: 26; horizontalAlignment: Text.AlignHCenter }
+                    ToolButton { text: "+"; padding: 2; focusPolicy: Qt.NoFocus; onClicked: backend.setFocusWorkMinutes(backend.focusWorkMinutes + 5) }
+                }
+
+                Label { text: qsTr("Break (min)"); font.pixelSize: 12; color: win.mutedText }
+                RowLayout {
+                    Layout.alignment: Qt.AlignRight
+                    ToolButton { text: "−"; padding: 2; focusPolicy: Qt.NoFocus; onClicked: backend.setFocusBreakMinutes(backend.focusBreakMinutes - 1) }
+                    Label { text: String(backend.focusBreakMinutes); font.pixelSize: 13; font.weight: Font.Medium; Layout.preferredWidth: 26; horizontalAlignment: Text.AlignHCenter }
+                    ToolButton { text: "+"; padding: 2; focusPolicy: Qt.NoFocus; onClicked: backend.setFocusBreakMinutes(backend.focusBreakMinutes + 1) }
+                }
+
+                Label { text: qsTr("Long break (min)"); font.pixelSize: 12; color: win.mutedText }
+                RowLayout {
+                    Layout.alignment: Qt.AlignRight
+                    ToolButton { text: "−"; padding: 2; focusPolicy: Qt.NoFocus; onClicked: backend.setFocusLongBreakMinutes(backend.focusLongBreakMinutes - 5) }
+                    Label { text: String(backend.focusLongBreakMinutes); font.pixelSize: 13; font.weight: Font.Medium; Layout.preferredWidth: 26; horizontalAlignment: Text.AlignHCenter }
+                    ToolButton { text: "+"; padding: 2; focusPolicy: Qt.NoFocus; onClicked: backend.setFocusLongBreakMinutes(backend.focusLongBreakMinutes + 5) }
+                }
+
+                Label { text: qsTr("Work preset"); font.pixelSize: 12; color: win.mutedText }
+                ComboBox {
+                    Layout.fillWidth: true
+                    focusPolicy: Qt.NoFocus
+                    model: win.presetNames()
+                    currentIndex: Math.max(0, model.indexOf(backend.focusWorkPreset))
+                    onActivated: backend.setFocusWorkPreset(currentText)
+                }
+
+                Label { text: qsTr("Break preset"); font.pixelSize: 12; color: win.mutedText }
+                ComboBox {
+                    Layout.fillWidth: true
+                    focusPolicy: Qt.NoFocus
+                    model: win.presetNames()
+                    currentIndex: Math.max(0, model.indexOf(backend.focusBreakPreset))
+                    onActivated: backend.setFocusBreakPreset(currentText)
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Label { Layout.fillWidth: true; text: qsTr("Transition chime"); font.pixelSize: 13 }
+                Switch {
+                    checked: backend.focusChimeEnabled
+                    focusPolicy: Qt.NoFocus
+                    onToggled: backend.setFocusChimeEnabled(checked)
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Label { Layout.fillWidth: true; text: qsTr("Desktop notification"); font.pixelSize: 13 }
+                Switch {
+                    checked: backend.focusNotifyEnabled
+                    focusPolicy: Qt.NoFocus
+                    onToggled: backend.setFocusNotifyEnabled(checked)
+                }
+            }
+        }
+    }
+
+    // Breathing guide popup (4-7-8 and Box breathing, respecting Reduce motion).
+    Popup {
+        id: breathingPopup
+        objectName: "breathingPopup"
+        anchors.centerIn: Overlay.overlay
+        width: 320
+        modal: true
+        focus: true
+        padding: 22
+
+        property string pattern: "478" // "478" or "box"
+        property real phaseElapsed: 0.0
+        property int stageIndex: 0
+        property real circleScale: 0.55
+
+        readonly property var stages: pattern === "478"
+            ? [
+                { label: qsTr("Inhale"), secs: 4, from: 0.50, to: 1.0 },
+                { label: qsTr("Hold"), secs: 7, from: 1.0, to: 1.0 },
+                { label: qsTr("Exhale"), secs: 8, from: 1.0, to: 0.50 }
+            ]
+            : [
+                { label: qsTr("Inhale"), secs: 4, from: 0.50, to: 1.0 },
+                { label: qsTr("Hold"), secs: 4, from: 1.0, to: 1.0 },
+                { label: qsTr("Exhale"), secs: 4, from: 1.0, to: 0.50 },
+                { label: qsTr("Hold"), secs: 4, from: 0.50, to: 0.50 }
+            ]
+
+        onOpened: {
+            phaseElapsed = 0.0
+            stageIndex = 0
+            circleScale = 0.50
+        }
+
+        Timer {
+            interval: 50
+            repeat: true
+            running: breathingPopup.opened && win.visible
+            onTriggered: {
+                const list = breathingPopup.stages
+                if (breathingPopup.stageIndex >= list.length)
+                    breathingPopup.stageIndex = 0
+                const st = list[breathingPopup.stageIndex]
+                breathingPopup.phaseElapsed += 0.05
+                if (breathingPopup.phaseElapsed >= st.secs) {
+                    breathingPopup.phaseElapsed = 0.0
+                    breathingPopup.stageIndex = (breathingPopup.stageIndex + 1) % list.length
+                }
+                const cur = list[breathingPopup.stageIndex]
+                const t = Math.min(1.0, breathingPopup.phaseElapsed / cur.secs)
+                const smooth = 0.5 - 0.5 * Math.cos(t * Math.PI)
+                breathingPopup.circleScale = cur.from + (cur.to - cur.from) * smooth
+            }
+        }
+
+        Overlay.modal: Rectangle {
+            color: theme.light ? Qt.rgba(0, 0, 0, 0.25) : Qt.rgba(0, 0, 0, 0.55)
+        }
+        background: Rectangle {
+            color: win.dockSurface
+            border.color: win.dockBorder
+            border.width: 1
+            radius: Math.max(16, win.cardRadius)
+        }
+
+        ColumnLayout {
+            width: parent.width
+            spacing: 16
+            LayoutMirroring.enabled: win.rightToLeft
+            LayoutMirroring.childrenInherit: true
+
+            RowLayout {
+                Layout.fillWidth: true
+
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Breathing guide")
+                    font.pixelSize: 16
+                    font.weight: Font.DemiBold
+                }
+
+                RowLayout {
+                    spacing: 6
+
+                    Repeater {
+                        model: [
+                            { id: "478", label: "4-7-8" },
+                            { id: "box", label: qsTr("Box") }
+                        ]
+                        delegate: Rectangle {
+                            required property var modelData
+                            readonly property bool chosen: breathingPopup.pattern === modelData.id
+                            Layout.preferredWidth: patLabel.implicitWidth + 16
+                            Layout.preferredHeight: 26
+                            radius: 13
+                            color: chosen ? win.activeHaloInner : win.tileRestSurface
+                            border.width: 1
+                            border.color: chosen ? win.tileBorderActive : win.tileBorderRest
+
+                            Label {
+                                id: patLabel
+                                anchors.centerIn: parent
+                                text: modelData.label
+                                font.pixelSize: 11
+                                font.weight: chosen ? Font.Medium : Font.Normal
+                                color: chosen ? theme.accent : theme.foreground
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    breathingPopup.pattern = modelData.id
+                                    breathingPopup.stageIndex = 0
+                                    breathingPopup.phaseElapsed = 0.0
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Item {
+                Layout.alignment: Qt.AlignHCenter
+                Layout.preferredWidth: 160
+                Layout.preferredHeight: 160
+
+                Rectangle {
+                    anchors.centerIn: parent
+                    width: 150
+                    height: 150
+                    radius: 75
+                    color: win.activeHaloInner
+                    border.width: 2
+                    border.color: theme.accent
+                    scale: backend.reduceMotion ? 0.85 : breathingPopup.circleScale
+                }
+
+                ColumnLayout {
+                    anchors.centerIn: parent
+                    spacing: 2
+
+                    Label {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: breathingPopup.stages[breathingPopup.stageIndex].label
+                        font.pixelSize: 16
+                        font.weight: Font.DemiBold
+                        color: theme.foreground
+                    }
+
+                    Label {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: String(Math.max(1, Math.ceil(breathingPopup.stages[breathingPopup.stageIndex].secs - breathingPopup.phaseElapsed)))
+                        font.pixelSize: 22
+                        font.weight: Font.Light
+                        color: theme.accent
                     }
                 }
             }

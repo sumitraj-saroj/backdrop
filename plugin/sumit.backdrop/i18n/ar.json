@@ -1,6 +1,9 @@
 {
   "playing": "قيد التشغيل",
   "paused": "متوقف مؤقتاً",
+  "focus_work": "تركيز",
+  "focus_break": "استراحة",
+  "focus_long_break": "استراحة طويلة",
   "tooltip_stopped": "Backdrop — انقر للفتح",
   "tooltip_hint": "نقر أيسر: تشغيل/إيقاف · نقر أيمن: فتح · تمرير: الصوت"
 }

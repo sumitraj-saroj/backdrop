@@ -1,6 +1,9 @@
 {
   "playing": "Afspiller",
   "paused": "Sat på pause",
+  "focus_work": "Fokus",
+  "focus_break": "Pause",
+  "focus_long_break": "Lang pause",
   "tooltip_stopped": "Backdrop — Klik for at åbne",
   "tooltip_hint": "Venstreklik: Afspil/Pause · Højreklik: Åbn · Rul: Lydstyrke"
 }

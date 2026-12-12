@@ -13,8 +13,12 @@ BarWidget {
   property bool isPlaying: false
   property int masterPercent: 80
   property int sleepSeconds: 0
+  property bool focusActive: false
+  property string focusStage: "idle"
+  property int focusSeconds: 0
   property string mixSummary: ""
   property string timerLabel: ""
+  property string focusLabel: ""
 
   Translations {
     id: strings
@@ -33,13 +37,24 @@ BarWidget {
     return m + ":" + (s < 10 ? "0" + s : "" + s)
   }
 
+  function focusStageName(stage) {
+    if (stage === "work") return strings.t("focus_work")
+    if (stage === "break") return strings.t("focus_break")
+    if (stage === "long_break") return strings.t("focus_long_break")
+    return ""
+  }
+
   function applyStatusJson(raw) {
     const trimmed = String(raw || "").trim()
     if (!trimmed.startsWith("{")) {
       isRunning = false
       isPlaying = false
       sleepSeconds = 0
+      focusActive = false
+      focusStage = "idle"
+      focusSeconds = 0
       timerLabel = ""
+      focusLabel = ""
       mixSummary = ""
       return
     }
@@ -50,6 +65,10 @@ BarWidget {
       masterPercent = Math.round((Number(obj.masterVolume) || 0) * 100)
       sleepSeconds = Math.max(0, Number(obj.sleepRemainingSeconds) || 0)
       timerLabel = formatTimer(sleepSeconds)
+      focusActive = !!obj.focusActive
+      focusStage = String(obj.focusStage || "idle")
+      focusSeconds = Math.max(0, Number(obj.focusRemainingSeconds) || 0)
+      focusLabel = focusActive ? (focusStageName(focusStage) + " " + formatTimer(focusSeconds)) : ""
       const names = []
       if (Array.isArray(obj.activeSounds)) {
         const limit = Math.min(obj.activeSounds.length, 16)
@@ -89,7 +108,11 @@ BarWidget {
         root.isRunning = false
         root.isPlaying = false
         root.sleepSeconds = 0
+        root.focusActive = false
+        root.focusStage = "idle"
+        root.focusSeconds = 0
         root.timerLabel = ""
+        root.focusLabel = ""
         root.mixSummary = ""
       }
     }
@@ -109,11 +132,11 @@ BarWidget {
     }
   }
 
-  // Only polls while Backdrop is actively playing or counting down a sleep timer.
+  // Only polls while Backdrop is playing or counting down a sleep/focus timer.
   Timer {
-    interval: root.sleepSeconds > 0 ? 1000 : 5000
+    interval: (root.sleepSeconds > 0 || root.focusActive) ? 1000 : 5000
     repeat: true
-    running: root.isPlaying || root.sleepSeconds > 0
+    running: root.isPlaying || root.sleepSeconds > 0 || root.focusActive
     onTriggered: root.refreshStatus()
   }
 
@@ -136,13 +159,17 @@ BarWidget {
     anchors.fill: parent
     bar: root.bar
     active: root.isPlaying
-    text: root.timerLabel.length > 0 ? ("\u{F147D} " + root.timerLabel) : "\u{F147D}"
+    text: {
+      const extra = root.focusLabel.length > 0 ? root.focusLabel : root.timerLabel
+      return extra.length > 0 ? ("\u{F147D} " + extra) : "\u{F147D}"
+    }
     tooltipText: {
       if (!root.isRunning)
         return strings.t("tooltip_stopped")
       const stateText = root.isPlaying ? strings.t("playing") : strings.t("paused")
+      const focusPart = root.focusLabel.length > 0 ? (" · " + root.focusLabel) : ""
       const mix = root.mixSummary.length > 0 ? (" — " + root.mixSummary) : ""
-      return "Backdrop (" + stateText + ", " + root.masterPercent + "%)" + mix + "\n" + strings.t("tooltip_hint")
+      return "Backdrop (" + stateText + ", " + root.masterPercent + "%)" + focusPart + mix + "\n" + strings.t("tooltip_hint")
     }
     onPressed: function(mouseButton) {
       if (mouseButton === Qt.RightButton) {
