@@ -17,6 +17,7 @@ struct SoundItem {
     QString group; // "nature", "noise", or "custom"
     AudioMixer::NoiseKind noise = AudioMixer::NoiseKind::None;
     bool active = false;
+    bool loading = false;
     double volume = 0.6;
     QString error;
     bool custom = false;
@@ -38,6 +39,7 @@ public:
         ErrorRole,
         CustomRole,
         IconKeyRole,
+        LoadingRole,
     };
 
     explicit SoundModel(QObject *parent = nullptr);

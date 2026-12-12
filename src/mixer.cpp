@@ -144,8 +144,10 @@ void AudioMixer::setChannelState(const QString &id, bool active, float volume) {
         }
     }
 
-    if (needsLoad)
+    if (needsLoad) {
+        emit channelLoadingChanged(id, true);
         enqueueDecode(id, pathToLoad, generation);
+    }
 
     if (shouldStart)
         ensureSinkStarted();
@@ -182,8 +184,10 @@ void AudioMixer::setPlaying(bool playing, int fadeDurationMs) {
         }
     }
 
-    for (const auto &req : toLoad)
+    for (const auto &req : toLoad) {
+        emit channelLoadingChanged(req.id, true);
         enqueueDecode(req.id, req.filePath, req.generation);
+    }
 
     if (playing && hasAnyActive)
         ensureSinkStarted();
@@ -200,6 +204,15 @@ bool AudioMixer::isChannelLoaded(const QString &id) const {
     for (const auto &ch : m_channels) {
         if (ch.id == id)
             return ch.noise != NoiseKind::None || ch.loaded;
+    }
+    return false;
+}
+
+bool AudioMixer::isChannelLoading(const QString &id) const {
+    QMutexLocker lock(&m_mutex);
+    for (const auto &ch : m_channels) {
+        if (ch.id == id)
+            return ch.decoding;
     }
     return false;
 }
@@ -370,6 +383,7 @@ void AudioMixer::decodeWorkerLoop() {
 
         if (updated) {
             QMetaObject::invokeMethod(this, [this, id = req.id, errMsg, errChanged] {
+                emit channelLoadingChanged(id, false);
                 if (errChanged)
                     emit channelErrorChanged(id, errMsg);
                 emit channelLoaded(id);

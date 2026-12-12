@@ -444,6 +444,7 @@ ApplicationWindow {
                     required property string error
                     required property bool custom
                     required property string iconKey
+                    required property bool loading
 
                     readonly property bool selected: soundGrid.currentIndex === index
                     readonly property bool hovered: tileMouse.containsMouse || tileSlider.hovered || tileSlider.pressed
@@ -504,6 +505,19 @@ ApplicationWindow {
                             font.pixelSize: 14
                             Accessible.name: qsTr("Remove custom sound")
                             onClicked: backend.removeCustomSound(soundTile.soundId)
+                        }
+
+                        // Subtle loading indicator while decoding an audio file off-thread.
+                        BusyIndicator {
+                            anchors.top: parent.top
+                            anchors.right: parent.right
+                            anchors.topMargin: 8
+                            anchors.rightMargin: 8
+                            width: 18
+                            height: 18
+                            padding: 0
+                            visible: soundTile.loading && backend.soloedSoundId !== soundTile.soundId
+                            running: soundTile.loading && win.visible
                         }
 
                         // Solo badge.

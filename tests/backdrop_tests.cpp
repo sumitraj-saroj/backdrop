@@ -375,6 +375,7 @@ private slots:
         const QString riverPath = QFileInfo(QFINDTESTDATA("../sounds/river.ogg")).absoluteFilePath();
         AudioMixer mixer(false);
         mixer.registerChannel("river", riverPath, AudioMixer::NoiseKind::None);
+        QSignalSpy loadingSpy(&mixer, &AudioMixer::channelLoadingChanged);
         QSignalSpy loadedSpy(&mixer, &AudioMixer::channelLoaded);
 
         QElapsedTimer timer;
@@ -386,6 +387,7 @@ private slots:
         // Toggling must return immediately instead of blocking on Vorbis decoding.
         QVERIFY2(elapsedMs < 25, qPrintable(QString("setChannelState blocked for %1 ms").arg(elapsedMs)));
         QVERIFY(!mixer.isChannelLoaded("river"));
+        QVERIFY(mixer.isChannelLoading("river"));
 
         // Rendering while still decoding stays silent/finite and never crashes.
         std::vector<float> buf(512 * 2, 0.0f);
@@ -393,6 +395,10 @@ private slots:
 
         QTRY_COMPARE_WITH_TIMEOUT(loadedSpy.count(), 1, 5000);
         QVERIFY(mixer.isChannelLoaded("river"));
+        QVERIFY(!mixer.isChannelLoading("river"));
+        QCOMPARE(loadingSpy.count(), 2);
+        QCOMPARE(loadingSpy.at(0).at(1).toBool(), true);
+        QCOMPARE(loadingSpy.at(1).at(1).toBool(), false);
         QVERIFY(mixer.channelError("river").isEmpty());
         QVERIFY(mixer.channelFrameCount("river") > 0);
     }

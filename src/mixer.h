@@ -43,6 +43,7 @@ public:
 
     bool isAudioRunning() const;
     bool isChannelLoaded(const QString &id) const;
+    bool isChannelLoading(const QString &id) const;
     QString channelError(const QString &id) const;
     size_t channelFrameCount(const QString &id) const;
 
@@ -56,6 +57,7 @@ public:
 signals:
     void audioError(const QString &message);
     void channelErrorChanged(const QString &id, const QString &message);
+    void channelLoadingChanged(const QString &id, bool loading);
     void channelLoaded(const QString &id);
     void fadeOutFinished();
 

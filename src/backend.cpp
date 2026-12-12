@@ -15,18 +15,18 @@
 
 SoundModel::SoundModel(QObject *parent) : QAbstractListModel(parent) {
     m_items = {
-        {"rain", "rain.ogg", "nature", AudioMixer::NoiseKind::None, false, 0.65, {}, false, {}, {}},
-        {"thunderstorm", "thunderstorm.ogg", "nature", AudioMixer::NoiseKind::None, false, 0.55, {}, false, {}, {}},
-        {"wind", "wind.ogg", "nature", AudioMixer::NoiseKind::None, false, 0.55, {}, false, {}, {}},
-        {"ocean", "ocean.ogg", "nature", AudioMixer::NoiseKind::None, false, 0.60, {}, false, {}, {}},
-        {"forest", "forest.ogg", "nature", AudioMixer::NoiseKind::None, false, 0.55, {}, false, {}, {}},
-        {"campfire", "campfire.ogg", "nature", AudioMixer::NoiseKind::None, false, 0.60, {}, false, {}, {}},
-        {"cafe", "cafe.ogg", "nature", AudioMixer::NoiseKind::None, false, 0.50, {}, false, {}, {}},
-        {"crickets", "crickets.ogg", "nature", AudioMixer::NoiseKind::None, false, 0.50, {}, false, {}, {}},
-        {"river", "river.ogg", "nature", AudioMixer::NoiseKind::None, false, 0.60, {}, false, {}, {}},
-        {"white_noise", {}, "noise", AudioMixer::NoiseKind::White, false, 0.45, {}, false, {}, {}},
-        {"pink_noise", {}, "noise", AudioMixer::NoiseKind::Pink, false, 0.50, {}, false, {}, {}},
-        {"brown_noise", {}, "noise", AudioMixer::NoiseKind::Brown, false, 0.55, {}, false, {}, {}},
+        {"rain", "rain.ogg", "nature", AudioMixer::NoiseKind::None, false, false, 0.65, {}, false, {}, {}},
+        {"thunderstorm", "thunderstorm.ogg", "nature", AudioMixer::NoiseKind::None, false, false, 0.55, {}, false, {}, {}},
+        {"wind", "wind.ogg", "nature", AudioMixer::NoiseKind::None, false, false, 0.55, {}, false, {}, {}},
+        {"ocean", "ocean.ogg", "nature", AudioMixer::NoiseKind::None, false, false, 0.60, {}, false, {}, {}},
+        {"forest", "forest.ogg", "nature", AudioMixer::NoiseKind::None, false, false, 0.55, {}, false, {}, {}},
+        {"campfire", "campfire.ogg", "nature", AudioMixer::NoiseKind::None, false, false, 0.60, {}, false, {}, {}},
+        {"cafe", "cafe.ogg", "nature", AudioMixer::NoiseKind::None, false, false, 0.50, {}, false, {}, {}},
+        {"crickets", "crickets.ogg", "nature", AudioMixer::NoiseKind::None, false, false, 0.50, {}, false, {}, {}},
+        {"river", "river.ogg", "nature", AudioMixer::NoiseKind::None, false, false, 0.60, {}, false, {}, {}},
+        {"white_noise", {}, "noise", AudioMixer::NoiseKind::White, false, false, 0.45, {}, false, {}, {}},
+        {"pink_noise", {}, "noise", AudioMixer::NoiseKind::Pink, false, false, 0.50, {}, false, {}, {}},
+        {"brown_noise", {}, "noise", AudioMixer::NoiseKind::Brown, false, false, 0.55, {}, false, {}, {}},
     };
 }
 
@@ -57,6 +57,8 @@ QVariant SoundModel::data(const QModelIndex &index, int role) const {
         return item.custom;
     case IconKeyRole:
         return item.custom ? QStringLiteral("custom") : item.id;
+    case LoadingRole:
+        return item.loading;
     default:
         return {};
     }
@@ -73,6 +75,7 @@ QHash<int, QByteArray> SoundModel::roleNames() const {
         {ErrorRole, "error"},
         {CustomRole, "custom"},
         {IconKeyRole, "iconKey"},
+        {LoadingRole, "loading"},
     };
 }
 
@@ -186,6 +189,17 @@ Backend::Backend(const QString &stateFile, const QString &soundsDir, bool enable
         if (row >= 0) {
             m_model.items()[static_cast<size_t>(row)].error = message;
             m_model.notifyRow(row, {SoundModel::ErrorRole});
+        }
+    });
+
+    connect(&m_mixer, &AudioMixer::channelLoadingChanged, this, [this](const QString &id, bool loading) {
+        const int row = m_model.indexOf(id);
+        if (row >= 0) {
+            auto &item = m_model.items()[static_cast<size_t>(row)];
+            if (item.loading != loading) {
+                item.loading = loading;
+                m_model.notifyRow(row, {SoundModel::LoadingRole});
+            }
         }
     });
 
