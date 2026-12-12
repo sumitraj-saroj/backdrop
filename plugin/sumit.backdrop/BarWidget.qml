@@ -147,10 +147,17 @@ BarWidget {
     onWheel: function(event) {
       if (!root.isRunning)
         return
-      if (event.angleDelta.y > 0)
-        root.runAction(["backdrop", "--volume", "+5", "--json"])
-      else if (event.angleDelta.y < 0)
-        root.runAction(["backdrop", "--volume", "-5", "--json"])
+      if (event.modifiers & Qt.ShiftModifier) {
+        if (event.angleDelta.y > 0)
+          root.runAction(["backdrop", "--preset-next", "--json"])
+        else if (event.angleDelta.y < 0)
+          root.runAction(["backdrop", "--preset-prev", "--json"])
+      } else {
+        if (event.angleDelta.y > 0)
+          root.runAction(["backdrop", "--volume", "+5", "--json"])
+        else if (event.angleDelta.y < 0)
+          root.runAction(["backdrop", "--volume", "-5", "--json"])
+      }
     }
   }
 
@@ -174,6 +181,8 @@ BarWidget {
     onPressed: function(mouseButton) {
       if (mouseButton === Qt.RightButton) {
         root.runAction(["backdrop", "--raise", "--json"])
+      } else if (mouseButton === Qt.MiddleButton) {
+        root.runAction(["backdrop", "--stop", "--json"])
       } else {
         root.runAction(["backdrop", "--toggle", "--json"])
       }

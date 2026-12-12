@@ -70,6 +70,8 @@ void printHelp() {
         "  --pause         Pause playback on the running instance\n"
         "  --stop          Stop and silence all active sounds\n"
         "  --preset NAME   Apply a saved mix preset by name\n"
+        "  --preset-next   Switch to the next saved mix preset\n"
+        "  --preset-prev   Switch to the previous saved mix preset\n"
         "  --random        Build and play a pleasant random mix\n"
         "  --import STR    Import and apply a shared mix (e.g. backdrop://rain:55)\n"
         "  --timer MIN     Start sleep timer for MIN minutes (0 cancels)\n"
@@ -94,7 +96,7 @@ std::optional<int> handleCliArguments(int argc, char *argv[], const QString &soc
     for (int i = 1; i < argc; ++i) {
         const QString arg = QString::fromLocal8Bit(argv[i]);
         if (arg == "-v" || arg == "--version") {
-            std::printf("backdrop 0.2.0\n");
+            std::printf("backdrop 0.3.0\n");
             return 0;
         }
         if (arg == "-h" || arg == "--help") {
@@ -117,6 +119,10 @@ std::optional<int> handleCliArguments(int argc, char *argv[], const QString &soc
                 return 1;
             }
             action = "preset:" + QString::fromLocal8Bit(argv[++i]);
+        } else if (arg == "--preset-next") {
+            action = "preset-next";
+        } else if (arg == "--preset-prev") {
+            action = "preset-prev";
         } else if (arg == "--random") {
             action = "random";
         } else if (arg == "--import") {
@@ -232,6 +238,10 @@ void CliServer::handleConnection() {
                 m_backend->stopAll();
             else if (cmd.startsWith("preset:"))
                 m_backend->applyPreset(QString::fromUtf8(cmd.mid(7)));
+            else if (cmd == "preset-next")
+                m_backend->applyNextPreset();
+            else if (cmd == "preset-prev")
+                m_backend->applyPreviousPreset();
             else if (cmd == "random")
                 m_backend->surpriseMe();
             else if (cmd.startsWith("import:"))

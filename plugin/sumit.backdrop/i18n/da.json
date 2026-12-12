@@ -5,5 +5,5 @@
   "focus_break": "Pause",
   "focus_long_break": "Lang pause",
   "tooltip_stopped": "Backdrop — Klik for at åbne",
-  "tooltip_hint": "Venstreklik: Afspil/Pause · Højreklik: Åbn · Rul: Lydstyrke"
+  "tooltip_hint": "Venstreklik: Afspil/Pause · Midterklik: Stop · Højreklik: Åbn · Rul: Lydstyrke · Shift+Rul: Forudindstilling"
 }

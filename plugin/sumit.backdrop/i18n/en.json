@@ -5,5 +5,5 @@
   "focus_break": "Break",
   "focus_long_break": "Long break",
   "tooltip_stopped": "Backdrop — Click to launch",
-  "tooltip_hint": "Left-click: Play/Pause · Right-click: Open · Scroll: Volume"
+  "tooltip_hint": "Left-click: Play/Pause · Middle-click: Stop · Right-click: Open · Scroll: Volume · Shift+Scroll: Preset"
 }
