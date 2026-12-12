@@ -57,6 +57,8 @@ namespace {
 
 constexpr float kChannelFadeStep = 1.0f / (0.18f * AudioMixer::SampleRate);
 constexpr float kDuckStep = 1.0f / (0.35f * AudioMixer::SampleRate);
+constexpr float kSleepStep = 1.0f / (0.85f * AudioMixer::SampleRate);
+constexpr int kChimeTotalSamples = static_cast<int>(AudioMixer::SampleRate * 1.4f);
 constexpr float kInvInt16 = 1.0f / 32768.0f;
 constexpr float kPi = 3.14159265358979323846f;
 
@@ -284,6 +286,26 @@ void AudioMixer::setDuckingFactor(float factor) {
     m_targetDuckGain = std::clamp(factor, 0.1f, 1.0f);
 }
 
+void AudioMixer::setSleepFadeFactor(float factor) {
+    QMutexLocker lock(&m_mutex);
+    m_targetSleepGain = std::clamp(factor, 0.0f, 1.0f);
+    if (factor >= 0.999f && !m_playing && m_currentMasterGain <= 0.0001f)
+        m_currentSleepGain = 1.0f;
+}
+
+void AudioMixer::triggerChime() {
+    bool shouldStart = false;
+    {
+        QMutexLocker lock(&m_mutex);
+        m_chimeRemaining = kChimeTotalSamples;
+        m_chimePhase1 = 0.0;
+        m_chimePhase2 = 0.0;
+        shouldStart = m_audioOutputEnabled;
+    }
+    if (shouldStart)
+        ensureSinkStarted();
+}
+
 void AudioMixer::setPlaying(bool playing, int fadeDurationMs) {
     bool hasAnyActive = false;
     bool alreadySilent = false;
@@ -410,6 +432,16 @@ float AudioMixer::warmth() const {
 float AudioMixer::duckingTarget() const {
     QMutexLocker lock(&m_mutex);
     return m_targetDuckGain;
+}
+
+float AudioMixer::sleepFadeTarget() const {
+    QMutexLocker lock(&m_mutex);
+    return m_targetSleepGain;
+}
+
+bool AudioMixer::isChimeActive() const {
+    QMutexLocker lock(&m_mutex);
+    return m_chimeRemaining > 0;
 }
 
 void AudioMixer::applyLoopCrossfade(std::vector<int16_t> &pcm, int crossfadeFrames) {
@@ -651,7 +683,7 @@ void AudioMixer::stopSinkIfIdle() {
     if (!m_sink)
         return;
     QMutexLocker lock(&m_mutex);
-    if (m_playing || m_currentMasterGain > 0.0001f)
+    if (m_playing || m_currentMasterGain > 0.0001f || m_chimeRemaining > 0)
         return;
     lock.unlock();
     resetAudioOutput();
@@ -715,6 +747,11 @@ bool AudioMixer::renderFrames(float *out, int frames) {
             else if (m_currentDuckGain > m_targetDuckGain)
                 m_currentDuckGain = std::max(m_targetDuckGain, m_currentDuckGain - kDuckStep);
 
+            if (m_currentSleepGain < m_targetSleepGain)
+                m_currentSleepGain = std::min(m_targetSleepGain, m_currentSleepGain + kSleepStep);
+            else if (m_currentSleepGain > m_targetSleepGain)
+                m_currentSleepGain = std::max(m_targetSleepGain, m_currentSleepGain - kSleepStep);
+
             float mixL = 0.0f;
             float mixR = 0.0f;
 
@@ -773,9 +810,27 @@ bool AudioMixer::renderFrames(float *out, int frames) {
             }
 
             constexpr float kMakeupGain = 1.65f;
-            const float gain = m_currentMasterGain * m_currentDuckGain * kMakeupGain;
-            out[static_cast<size_t>(i) * 2] = softClip(mixL * gain);
-            out[static_cast<size_t>(i) * 2 + 1] = softClip(mixR * gain);
+            const float gain = m_currentMasterGain * m_currentDuckGain * m_currentSleepGain * kMakeupGain;
+            float outL = mixL * gain;
+            float outR = mixR * gain;
+
+            if (m_chimeRemaining > 0) {
+                const float t = 1.0f - static_cast<float>(m_chimeRemaining) / static_cast<float>(kChimeTotalSamples);
+                const float env = std::min(1.0f, t / 0.015f) * std::exp(-t * 4.2f);
+                const float chimeLevel = 0.18f * std::max(0.30f, m_masterVolume);
+                const float chime = static_cast<float>(0.65 * std::sin(m_chimePhase1) + 0.35 * std::sin(m_chimePhase2))
+                                    * env * chimeLevel;
+                constexpr double kInc1 = 2.0 * 3.14159265358979323846 * 528.0 / SampleRate;
+                constexpr double kInc2 = 2.0 * 3.14159265358979323846 * 792.0 / SampleRate;
+                m_chimePhase1 += kInc1;
+                m_chimePhase2 += kInc2;
+                --m_chimeRemaining;
+                outL += chime;
+                outR += chime;
+            }
+
+            out[static_cast<size_t>(i) * 2] = softClip(outL);
+            out[static_cast<size_t>(i) * 2 + 1] = softClip(outR);
         }
 
         m_activeOneShots.erase(
@@ -787,8 +842,8 @@ bool AudioMixer::renderFrames(float *out, int frames) {
         if (!m_playing && m_currentMasterGain <= 0.0001f)
             m_activeOneShots.clear();
 
-        stillActive = m_playing || m_currentMasterGain > 0.0001f;
-        if (!m_playing && m_currentMasterGain <= 0.0001f && !m_notifiedFadeOut) {
+        stillActive = m_playing || m_currentMasterGain > 0.0001f || m_chimeRemaining > 0;
+        if (!m_playing && m_currentMasterGain <= 0.0001f && m_chimeRemaining == 0 && !m_notifiedFadeOut) {
             m_notifiedFadeOut = true;
             triggerFadeOutDone = true;
         }

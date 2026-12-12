@@ -44,6 +44,8 @@ public:
     void setMasterVolume(float volume);
     void setWarmth(float warmth);
     void setDuckingFactor(float factor);
+    void setSleepFadeFactor(float factor);
+    void triggerChime();
     void setPlaying(bool playing, int fadeDurationMs = 180);
 
     bool isAudioRunning() const;
@@ -58,6 +60,8 @@ public:
     float channelDistance(const QString &id) const;
     float warmth() const;
     float duckingTarget() const;
+    float sleepFadeTarget() const;
+    bool isChimeActive() const;
 
     // Renders interleaved stereo float32 frames into out (size = frames * 2).
     // Returns true if audio is still active or fading out.
@@ -159,6 +163,11 @@ private:
     float m_warmthLpR = 0.0f;
     float m_targetDuckGain = 1.0f;
     float m_currentDuckGain = 1.0f;
+    float m_targetSleepGain = 1.0f;
+    float m_currentSleepGain = 1.0f;
+    int m_chimeRemaining = 0;
+    double m_chimePhase1 = 0.0;
+    double m_chimePhase2 = 0.0;
     bool m_notifiedFadeOut = false;
 
     std::mutex m_decodeMutex;
