@@ -12,8 +12,9 @@ A calm, lightweight ambient sound mixer built for [Omarchy](https://omarchy.org/
 - **Live Omarchy language**: follows `~/.config/omarchy/language` with English (`en`), Danish (`da`), and Arabic (`ar`, full RTL mirroring).
 - **Sleep timer**: 15 / 30 / 45 / 60 minute presets with a smooth 5-second fade-out.
 - **MPRIS2 integration**: exposes `org.mpris.MediaPlayer2.backdrop` so media keys and the Omarchy bar can pause/resume and display the active mix.
-- **CLI control**: `backdrop --toggle`, `--play`, `--pause`, `--stop`, `--preset NAME`, `--timer MIN`, `--volume VAL`, `--mini`, `--raise`, `--quit`, `--status [--json]`, `--version`.
+- **CLI control**: `backdrop --toggle`, `--play`, `--pause`, `--stop`, `--preset NAME`, `--random`, `--import STR`, `--timer MIN`, `--volume VAL`, `--mini`, `--raise`, `--quit`, `--status [--json]`, `--version`.
 - **Look and feel**: subtle per-sound accent animations (scaled by volume, paused when hidden/paused or when **Reduce motion** is enabled), compact **Mini mode** (`M` / `--mini`), favorite pinned presets, recent mixes, and ~1 second smooth preset crossfades.
+- **Living sound**: optional **Drift mode** (gently wanders active volumes within ±10%), optional **Random one-shots** (distant thunder, bird call, cricket burst with intensity & per-event toggles), **Surprise me** (`R` / `--random`), and clipboard mix sharing (`backdrop://...` export/import & `--import`).
 - **State persistence**: atomically saves your mix, volumes, autoplay preference, and window size to `$XDG_CONFIG_HOME/backdrop/state.json`. Restores paused by default unless Autoplay is enabled.
 
 ## Keyboard Shortcuts
@@ -28,6 +29,7 @@ A calm, lightweight ambient sound mixer built for [Omarchy](https://omarchy.org/
 | `1`–`9` / `P` | Switch mix presets |
 | `S` | Solo selected sound |
 | `F` | Filter active sounds |
+| `R` | Surprise me (random compatible mix) |
 | `M` | Toggle mini mode |
 | `A` | Add custom sound |
 | `X` | Stop and clear all active sounds |

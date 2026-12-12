@@ -2,6 +2,12 @@
 
 ## v0.3.0 — In Progress
 
+### Phase 2: Living Sound
+- Added **Drift mode** to slowly and smoothly vary active channel volumes within ±10% of their set level while playing.
+- Added **Random one-shots** (`sounds/oneshots/`: distant thunder, bird call, cricket burst — all Public Domain) with randomized timing, volume, stereo pan, intensity slider, and per-event toggles.
+- Added **Surprise me** (`R` shortcut, top-bar pill, and `--random` CLI option) to build balanced 2–4 sound mixes from curated compatible groups.
+- Added **Share mixes** (`backdrop://id:percent` clipboard export, paste-to-import field, and `--import <string>` CLI option).
+
 ### Phase 1: Look and Feel
 - Added per-sound accent-colored ambient animations on active tiles (scaled by volume, driven by a single shared timer only while playing, visible, and **Reduce motion** is off).
 - Added a global **Reduce motion** setting persisted in `state.json`.

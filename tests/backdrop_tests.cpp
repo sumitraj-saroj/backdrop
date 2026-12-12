@@ -889,6 +889,122 @@ private slots:
         QVERIFY(!guiLaunch.has_value());
         QVERIFY(launchMini);
     }
+
+    void driftModeStaysWithinRangeAndRestoresUserVolume() {
+        QTemporaryDir dir;
+        const QString statePath = dir.filePath("state.json");
+        const QString soundsDir = QFileInfo(QFINDTESTDATA("../sounds/rain.ogg")).absolutePath();
+
+        {
+            Backend backend(statePath, soundsDir, false);
+            QVERIFY(!backend.driftMode());
+            backend.toggleSound("rain");
+            backend.setSoundVolume("rain", 0.50);
+            backend.setDriftMode(true);
+            QVERIFY(backend.driftMode());
+
+            for (int i = 0; i < 20; ++i) {
+                backend.applyDriftStep();
+                const float gain = backend.mixer()->channelVolume("rain");
+                QVERIFY2(gain >= 0.45f - 1e-5f && gain <= 0.55f + 1e-5f,
+                         qPrintable(QString("Drift gain out of range: %1").arg(gain)));
+                // User's saved slider volume stays untouched.
+                QCOMPARE(backend.sounds()->data(backend.sounds()->index(0, 0), SoundModel::VolumeRole).toDouble(), 0.50);
+            }
+
+            backend.setDriftMode(false);
+            QCOMPARE(backend.mixer()->channelVolume("rain"), 0.50f);
+            backend.setDriftMode(true);
+            backend.saveStateNow();
+        }
+
+        Backend restored(statePath, soundsDir, false);
+        QVERIFY(restored.driftMode());
+    }
+
+    void oneShotsDecodeAndMixCleanly() {
+        const QString thunderPath = QFileInfo(QFINDTESTDATA("../sounds/oneshots/distant_thunder.ogg")).absoluteFilePath();
+        AudioMixer mixer(false);
+        mixer.registerOneShot("distant_thunder", thunderPath);
+        mixer.setMasterVolume(0.8f);
+        mixer.setPlaying(true, 10);
+
+        mixer.triggerOneShot("distant_thunder", 0.6f, -0.5f);
+        QTRY_VERIFY_WITH_TIMEOUT(mixer.isOneShotLoaded("distant_thunder"), 5000);
+        QTRY_VERIFY(mixer.activeOneShotCount() == 1);
+
+        std::vector<float> buf(AudioMixer::SampleRate * 2, 0.0f);
+        QVERIFY(mixer.renderFrames(buf.data(), AudioMixer::SampleRate));
+        float peak = 0.0f;
+        for (float s : buf) {
+            QVERIFY(std::isfinite(s));
+            QVERIFY(std::abs(s) <= 1.0f);
+            peak = std::max(peak, std::abs(s));
+        }
+        QVERIFY(peak > 0.01f);
+
+        // Render past end of 5-second clip and confirm active one-shot is cleaned up.
+        std::vector<float> drain(AudioMixer::SampleRate * 5 * 2, 0.0f);
+        mixer.renderFrames(drain.data(), AudioMixer::SampleRate * 5);
+        QCOMPARE(mixer.activeOneShotCount(), 0);
+
+        QTemporaryDir dir;
+        const QString statePath = dir.filePath("state.json");
+        const QString soundsDir = QFileInfo(QFINDTESTDATA("../sounds/rain.ogg")).absolutePath();
+        {
+            Backend backend(statePath, soundsDir, false);
+            QVERIFY(!backend.oneShotsEnabled());
+            QCOMPARE(backend.oneShotsIntensity(), 0.5);
+            backend.setOneShotsEnabled(true);
+            backend.setOneShotsIntensity(0.8);
+            backend.setOneShotEventEnabled("bird_call", false);
+            backend.saveStateNow();
+        }
+        Backend restored(statePath, soundsDir, false);
+        QVERIFY(restored.oneShotsEnabled());
+        QCOMPARE(restored.oneShotsIntensity(), 0.8);
+        QCOMPARE(restored.oneShotEvents().value("bird_call").toBool(), false);
+        QCOMPARE(restored.oneShotEvents().value("distant_thunder").toBool(), true);
+    }
+
+    void surpriseMeAndShareMixImportExportAndCli() {
+        QTemporaryDir dir;
+        const QString soundsDir = QFileInfo(QFINDTESTDATA("../sounds/rain.ogg")).absolutePath();
+        Backend backend(dir.filePath("state.json"), soundsDir, false);
+
+        backend.surpriseMe();
+        QVERIFY(backend.playing());
+        QVERIFY(backend.activeCount() >= 2 && backend.activeCount() <= 4);
+
+        const QString exported = backend.exportMixString();
+        QVERIFY(exported.startsWith("backdrop://"));
+
+        // Invalid imports return false and preserve existing active mix.
+        const int prevCount = backend.activeCount();
+        QVERIFY(!backend.importMixString(""));
+        QVERIFY(!backend.importMixString("http://rain:50"));
+        QVERIFY(!backend.importMixString("backdrop://nonexistent_sound:50"));
+        QCOMPARE(backend.activeCount(), prevCount);
+
+        // Valid import ignores unknown sounds and clamps volumes cleanly.
+        QVERIFY(backend.importMixString("backdrop://rain:55,unknown_sound:99,wind:30,bad:-5"));
+        QCOMPARE(backend.activeCount(), 2);
+        QCOMPARE(backend.exportMixString(), QString("backdrop://rain:55,wind:30"));
+
+        // CLI IPC supports --random and --import.
+        const QString sockName = dir.filePath("living.sock");
+        CliServer server(&backend, sockName);
+        QVERIFY(server.isListening());
+        QLocalSocket client;
+        client.connectToServer(sockName);
+        QTRY_COMPARE(client.state(), QLocalSocket::ConnectedState);
+        client.write("import:backdrop://cafe:42\n");
+        client.flush();
+        QTRY_VERIFY(client.bytesAvailable() > 0);
+        const QJsonObject reply = QJsonDocument::fromJson(client.readAll()).object();
+        QCOMPARE(reply["activeCount"].toInt(), 1);
+        QCOMPARE(reply["activeSounds"].toArray().first().toObject()["id"].toString(), QString("cafe"));
+    }
 };
 
 QTEST_MAIN(BackdropTests)

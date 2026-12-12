@@ -20,8 +20,9 @@ ApplicationWindow {
     Material.foreground: theme.foreground
 
     readonly property bool rightToLeft: Qt.application.layoutDirection === Qt.RightToLeft
-    readonly property bool textInputFocused: presetNameField.activeFocus || customMinutesInput.activeFocus
-    readonly property bool shortcutsEnabled: !textInputFocused && !sleepPopup.opened && !help.opened
+    readonly property bool textInputFocused: presetNameField.activeFocus || customMinutesInput.activeFocus || importMixField.activeFocus
+    readonly property bool shortcutsEnabled: !textInputFocused && !sleepPopup.opened && !oneShotsPopup.opened && !help.opened
+    readonly property bool gridShortcutsEnabled: shortcutsEnabled && !backend.miniMode
     property real ambientPhase: 0.0
 
     function syncWindowMode() {
@@ -150,31 +151,32 @@ ApplicationWindow {
     Shortcut { sequence: "Q"; enabled: win.shortcutsEnabled; onActivated: Qt.quit() }
     Shortcut { sequence: "Space"; enabled: win.shortcutsEnabled; onActivated: backend.togglePlayback() }
     Shortcut { sequence: "X"; enabled: win.shortcutsEnabled; onActivated: backend.stopAll() }
-    Shortcut { sequence: "T"; enabled: !win.textInputFocused && !help.opened; onActivated: sleepPopup.opened ? sleepPopup.close() : sleepPopup.open() }
-    Shortcut { sequence: "P"; enabled: win.shortcutsEnabled; onActivated: presetsPopup.opened ? presetsPopup.close() : presetsPopup.open() }
-    Shortcut { sequence: "F"; enabled: win.shortcutsEnabled; onActivated: backend.setActiveOnly(!backend.activeOnly) }
+    Shortcut { sequence: "T"; enabled: !win.textInputFocused && !help.opened && !backend.miniMode; onActivated: sleepPopup.opened ? sleepPopup.close() : sleepPopup.open() }
+    Shortcut { sequence: "P"; enabled: win.gridShortcutsEnabled; onActivated: presetsPopup.opened ? presetsPopup.close() : presetsPopup.open() }
+    Shortcut { sequence: "F"; enabled: win.gridShortcutsEnabled; onActivated: backend.setActiveOnly(!backend.activeOnly) }
+    Shortcut { sequence: "R"; enabled: win.shortcutsEnabled; onActivated: backend.surpriseMe() }
     Shortcut { sequence: "M"; enabled: win.shortcutsEnabled; onActivated: backend.toggleMiniMode() }
-    Shortcut { sequence: "A"; enabled: win.shortcutsEnabled; onActivated: backend.pickCustomSound() }
+    Shortcut { sequence: "A"; enabled: win.gridShortcutsEnabled; onActivated: backend.pickCustomSound() }
     Shortcut {
         sequence: "S"
-        enabled: win.shortcutsEnabled
+        enabled: win.gridShortcutsEnabled
         onActivated: {
             const id = win.selectedSoundId()
             if (id.length > 0)
                 backend.soloSound(id)
         }
     }
-    Shortcut { sequence: "Right"; enabled: win.shortcutsEnabled; onActivated: win.moveSelection(win.rightToLeft ? -1 : 1) }
-    Shortcut { sequence: "Left"; enabled: win.shortcutsEnabled; onActivated: win.moveSelection(win.rightToLeft ? 1 : -1) }
-    Shortcut { sequence: "Down"; enabled: win.shortcutsEnabled; onActivated: win.moveSelection(soundGrid.columns) }
-    Shortcut { sequence: "Up"; enabled: win.shortcutsEnabled; onActivated: win.moveSelection(-soundGrid.columns) }
-    Shortcut { sequence: "J"; enabled: win.shortcutsEnabled; onActivated: win.moveSelection(1) }
-    Shortcut { sequence: "K"; enabled: win.shortcutsEnabled; onActivated: win.moveSelection(-1) }
-    Shortcut { sequence: "H"; enabled: win.shortcutsEnabled; onActivated: win.adjustSelectedVolume(-0.05) }
-    Shortcut { sequence: "L"; enabled: win.shortcutsEnabled; onActivated: win.adjustSelectedVolume(0.05) }
+    Shortcut { sequence: "Right"; enabled: win.gridShortcutsEnabled; onActivated: win.moveSelection(win.rightToLeft ? -1 : 1) }
+    Shortcut { sequence: "Left"; enabled: win.gridShortcutsEnabled; onActivated: win.moveSelection(win.rightToLeft ? 1 : -1) }
+    Shortcut { sequence: "Down"; enabled: win.gridShortcutsEnabled; onActivated: win.moveSelection(soundGrid.columns) }
+    Shortcut { sequence: "Up"; enabled: win.gridShortcutsEnabled; onActivated: win.moveSelection(-soundGrid.columns) }
+    Shortcut { sequence: "J"; enabled: win.gridShortcutsEnabled; onActivated: win.moveSelection(1) }
+    Shortcut { sequence: "K"; enabled: win.gridShortcutsEnabled; onActivated: win.moveSelection(-1) }
+    Shortcut { sequence: "H"; enabled: win.gridShortcutsEnabled; onActivated: win.adjustSelectedVolume(-0.05) }
+    Shortcut { sequence: "L"; enabled: win.gridShortcutsEnabled; onActivated: win.adjustSelectedVolume(0.05) }
     Shortcut {
         sequences: ["Return", "Enter"]
-        enabled: win.shortcutsEnabled
+        enabled: win.gridShortcutsEnabled
         onActivated: {
             const id = win.selectedSoundId()
             if (id.length > 0)
@@ -360,6 +362,42 @@ ApplicationWindow {
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             onClicked: backend.setActiveOnly(!backend.activeOnly)
+                        }
+                    }
+
+                    Item {
+                        id: surpriseButton
+                        objectName: "surpriseButton"
+                        Layout.preferredWidth: surpriseLabel.implicitWidth + 22
+                        Layout.preferredHeight: 30
+                        Accessible.role: Accessible.Button
+                        Accessible.name: qsTr("Surprise me")
+
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: 15
+                            color: surpriseHover.containsMouse ? win.tileHoverSurface : win.tileRestSurface
+                            border.width: 1
+                            border.color: win.tileBorderRest
+
+                            Behavior on color { ColorAnimation { duration: backend.reduceMotion ? 0 : 140 } }
+                        }
+
+                        Label {
+                            id: surpriseLabel
+                            anchors.centerIn: parent
+                            text: qsTr("Surprise me")
+                            font.pixelSize: 12
+                            font.weight: Font.Medium
+                            color: surpriseHover.containsMouse ? theme.accent : win.mutedText
+                        }
+
+                        MouseArea {
+                            id: surpriseHover
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: backend.surpriseMe()
                         }
                     }
 
@@ -1389,6 +1427,89 @@ ApplicationWindow {
                     }
                 }
             }
+
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 1
+                color: win.hairline
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Share mix")
+                    font.pixelSize: 12
+                    font.weight: Font.DemiBold
+                    color: win.mutedText
+                }
+
+                Label {
+                    id: shareStatusLabel
+                    objectName: "shareStatusLabel"
+                    visible: text.length > 0
+                    font.pixelSize: 11
+                    color: isError ? theme.colors.red : theme.accent
+                    property bool isError: false
+                }
+
+                Button {
+                    objectName: "copyMixButton"
+                    text: qsTr("Copy mix")
+                    enabled: backend.activeCount > 0
+                    Material.roundedScale: theme.radius
+                    focusPolicy: Qt.NoFocus
+                    onClicked: {
+                        backend.copyMixToClipboard()
+                        shareStatusLabel.isError = false
+                        shareStatusLabel.text = qsTr("Copied")
+                    }
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 6
+
+                TextField {
+                    id: importMixField
+                    objectName: "importMixField"
+                    Layout.fillWidth: true
+                    placeholderText: qsTr("Paste backdrop://…")
+                    font.pixelSize: 12
+                    onAccepted: {
+                        if (backend.importMixString(text)) {
+                            text = ""
+                            shareStatusLabel.isError = false
+                            shareStatusLabel.text = ""
+                            presetsPopup.close()
+                        } else {
+                            shareStatusLabel.isError = true
+                            shareStatusLabel.text = qsTr("Invalid mix string")
+                        }
+                    }
+                }
+
+                Button {
+                    objectName: "importMixButton"
+                    text: qsTr("Import")
+                    enabled: importMixField.text.trim().length > 0
+                    Material.roundedScale: theme.radius
+                    focusPolicy: Qt.NoFocus
+                    onClicked: {
+                        if (backend.importMixString(importMixField.text)) {
+                            importMixField.text = ""
+                            shareStatusLabel.isError = false
+                            shareStatusLabel.text = ""
+                            presetsPopup.close()
+                        } else {
+                            shareStatusLabel.isError = true
+                            shareStatusLabel.text = qsTr("Invalid mix string")
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -1537,12 +1658,38 @@ ApplicationWindow {
                 onToggled: function(value) { backend.setReduceMotion(value) }
             }
 
+            MenuToggleRow {
+                objectName: "driftSwitch"
+                labelText: qsTr("Drift mode")
+                checked: backend.driftMode
+                onToggled: function(value) { backend.setDriftMode(value) }
+            }
+
+            MenuActionRow {
+                objectName: "oneShotsMenuRow"
+                labelText: qsTr("Random one-shots")
+                shortcutHint: backend.oneShotsEnabled ? "●" : ""
+                onTriggered: {
+                    menuPopup.close()
+                    oneShotsPopup.open()
+                }
+            }
+
             Rectangle {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 1
                 Layout.topMargin: 4
                 Layout.bottomMargin: 4
                 color: win.hairline
+            }
+
+            MenuActionRow {
+                labelText: qsTr("Surprise me")
+                shortcutHint: "R"
+                onTriggered: {
+                    menuPopup.close()
+                    backend.surpriseMe()
+                }
             }
 
             MenuActionRow {
@@ -1979,6 +2126,7 @@ ApplicationWindow {
                     { keys: "Enter", action: qsTr("Toggle selected sound") },
                     { keys: "S", action: qsTr("Solo selected sound") },
                     { keys: "F", action: qsTr("Filter active sounds") },
+                    { keys: "R", action: qsTr("Surprise me") },
                     { keys: "M", action: qsTr("Mini mode") },
                     { keys: "A", action: qsTr("Add custom sound") },
                     { keys: "H / L", action: qsTr("Adjust selected volume") },
@@ -1999,6 +2147,129 @@ ApplicationWindow {
                         font.bold: true
                     }
                     Label { text: modelData.action }
+                }
+            }
+        }
+    }
+
+    // Random one-shots configuration popup.
+    Popup {
+        id: oneShotsPopup
+        objectName: "oneShotsPopup"
+        anchors.centerIn: Overlay.overlay
+        width: 330
+        modal: true
+        focus: true
+        padding: 20
+
+        Overlay.modal: Rectangle {
+            color: theme.light ? Qt.rgba(0, 0, 0, 0.25) : Qt.rgba(0, 0, 0, 0.55)
+        }
+        background: Rectangle {
+            color: win.dockSurface
+            border.color: win.dockBorder
+            border.width: 1
+            radius: Math.max(16, win.cardRadius)
+        }
+
+        ColumnLayout {
+            width: parent.width
+            spacing: 12
+            LayoutMirroring.enabled: win.rightToLeft
+            LayoutMirroring.childrenInherit: true
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 10
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 2
+
+                    Label {
+                        text: qsTr("Random one-shots")
+                        font.pixelSize: 15
+                        font.weight: Font.DemiBold
+                        color: theme.foreground
+                    }
+
+                    Label {
+                        text: qsTr("Layer occasional nature events")
+                        font.pixelSize: 12
+                        color: win.mutedText
+                    }
+                }
+
+                Switch {
+                    objectName: "oneShotsSwitch"
+                    checked: backend.oneShotsEnabled
+                    focusPolicy: Qt.NoFocus
+                    onToggled: backend.setOneShotsEnabled(checked)
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 1
+                color: win.hairline
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 10
+
+                Label {
+                    text: qsTr("Intensity")
+                    font.pixelSize: 13
+                    color: theme.foreground
+                }
+
+                Slider {
+                    id: oneShotsIntensitySlider
+                    objectName: "oneShotsIntensitySlider"
+                    Layout.fillWidth: true
+                    enabled: backend.oneShotsEnabled
+                    from: 0.0
+                    to: 1.0
+                    stepSize: 0.05
+                    value: backend.oneShotsIntensity
+                    focusPolicy: Qt.NoFocus
+                    onMoved: backend.setOneShotsIntensity(value)
+                }
+
+                Label {
+                    Layout.preferredWidth: 36
+                    horizontalAlignment: Text.AlignRight
+                    font.pixelSize: 12
+                    color: win.mutedText
+                    text: win.formatPercent(backend.oneShotsIntensity)
+                }
+            }
+
+            Repeater {
+                model: [
+                    { id: "distant_thunder", label: qsTr("Distant Thunder") },
+                    { id: "bird_call", label: qsTr("Bird Call") },
+                    { id: "cricket_burst", label: qsTr("Cricket Burst") }
+                ]
+                delegate: RowLayout {
+                    required property var modelData
+                    Layout.fillWidth: true
+                    spacing: 8
+
+                    Label {
+                        Layout.fillWidth: true
+                        text: modelData.label
+                        font.pixelSize: 13
+                        color: backend.oneShotsEnabled ? theme.foreground : win.mutedText
+                    }
+
+                    CheckBox {
+                        enabled: backend.oneShotsEnabled
+                        checked: !!backend.oneShotEvents[modelData.id]
+                        focusPolicy: Qt.NoFocus
+                        onToggled: backend.setOneShotEventEnabled(modelData.id, checked)
+                    }
                 }
             }
         }
