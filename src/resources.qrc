@@ -1,6 +1,7 @@
 <RCC>
     <qresource prefix="/">
         <file alias="Main.qml">Main.qml</file>
+        <file alias="SoundTileAnimation.qml">SoundTileAnimation.qml</file>
         <file alias="backdrop.svg">../share/backdrop.svg</file>
         <file alias="i18n/en.json">i18n/en.json</file>
         <file alias="i18n/da.json">i18n/da.json</file>
@@ -25,5 +26,7 @@
         <file alias="icons/clock.svg">icons/clock.svg</file>
         <file alias="icons/custom.svg">icons/custom.svg</file>
         <file alias="icons/plus.svg">icons/plus.svg</file>
+        <file alias="icons/minimize.svg">icons/minimize.svg</file>
+        <file alias="icons/maximize.svg">icons/maximize.svg</file>
     </qresource>
 </RCC>

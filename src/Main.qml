@@ -6,10 +6,10 @@ import QtQuick.Layouts
 
 ApplicationWindow {
     id: win
-    width: backend.windowWidth
-    height: backend.windowHeight
-    minimumWidth: 460
-    minimumHeight: 460
+    width: backend.miniMode ? 480 : backend.windowWidth
+    height: backend.miniMode ? 68 : backend.windowHeight
+    minimumWidth: backend.miniMode ? 360 : 460
+    minimumHeight: backend.miniMode ? 64 : 460
     visible: true
     title: "Backdrop"
     color: theme.background
@@ -22,6 +22,39 @@ ApplicationWindow {
     readonly property bool rightToLeft: Qt.application.layoutDirection === Qt.RightToLeft
     readonly property bool textInputFocused: presetNameField.activeFocus || customMinutesInput.activeFocus
     readonly property bool shortcutsEnabled: !textInputFocused && !sleepPopup.opened && !help.opened
+    property real ambientPhase: 0.0
+
+    function syncWindowMode() {
+        if (backend.miniMode) {
+            win.minimumWidth = 360
+            win.minimumHeight = 64
+            win.width = Math.max(460, win.width)
+            win.height = 68
+        } else {
+            win.minimumWidth = 460
+            win.minimumHeight = 460
+            win.width = backend.windowWidth
+            win.height = backend.windowHeight
+        }
+    }
+
+    Component.onCompleted: syncWindowMode()
+
+    Connections {
+        target: backend
+        function onMiniModeChanged() {
+            win.syncWindowMode()
+        }
+    }
+
+    // Single shared animation timer; runs only while actively playing and visible.
+    Timer {
+        id: ambientTimer
+        interval: 33
+        repeat: true
+        running: !backend.miniMode && backend.playing && win.visible && !backend.reduceMotion && backend.activeCount > 0
+        onTriggered: win.ambientPhase = (win.ambientPhase + 0.04) % 10000
+    }
 
     // Omarchy-native tonal hierarchy derived live from colors.toml.
     readonly property color tileRestSurface: theme.light
@@ -120,6 +153,7 @@ ApplicationWindow {
     Shortcut { sequence: "T"; enabled: !win.textInputFocused && !help.opened; onActivated: sleepPopup.opened ? sleepPopup.close() : sleepPopup.open() }
     Shortcut { sequence: "P"; enabled: win.shortcutsEnabled; onActivated: presetsPopup.opened ? presetsPopup.close() : presetsPopup.open() }
     Shortcut { sequence: "F"; enabled: win.shortcutsEnabled; onActivated: backend.setActiveOnly(!backend.activeOnly) }
+    Shortcut { sequence: "M"; enabled: win.shortcutsEnabled; onActivated: backend.toggleMiniMode() }
     Shortcut { sequence: "A"; enabled: win.shortcutsEnabled; onActivated: backend.pickCustomSound() }
     Shortcut {
         sequence: "S"
@@ -210,6 +244,7 @@ ApplicationWindow {
         ColumnLayout {
             anchors.fill: parent
             spacing: 0
+            visible: !backend.miniMode
 
             // Architectural top bar: left wordmark + preset/filter pills, right add + menu.
             Item {
@@ -255,7 +290,7 @@ ApplicationWindow {
                             border.width: 1
                             border.color: backend.currentPreset.length > 0 ? win.tileBorderActive : win.tileBorderRest
 
-                            Behavior on color { ColorAnimation { duration: 140 } }
+                            Behavior on color { ColorAnimation { duration: backend.reduceMotion ? 0 : 140 } }
                         }
 
                         RowLayout {
@@ -307,7 +342,7 @@ ApplicationWindow {
                             border.width: 1
                             border.color: backend.activeOnly ? win.tileBorderActive : win.tileBorderRest
 
-                            Behavior on color { ColorAnimation { duration: 140 } }
+                            Behavior on color { ColorAnimation { duration: backend.reduceMotion ? 0 : 140 } }
                         }
 
                         Label {
@@ -329,6 +364,36 @@ ApplicationWindow {
                     }
 
                     Item { Layout.fillWidth: true }
+
+                    Item {
+                        id: miniModeButton
+                        objectName: "miniModeButton"
+                        Layout.preferredWidth: 34
+                        Layout.preferredHeight: 34
+                        Accessible.role: Accessible.Button
+                        Accessible.name: qsTr("Mini mode")
+
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: 17
+                            color: miniModeHover.containsMouse ? win.tileHoverSurface : "transparent"
+                        }
+
+                        TintedIcon {
+                            anchors.centerIn: parent
+                            source: "qrc:/icons/minimize.svg"
+                            iconSize: 18
+                            color: win.mutedText
+                        }
+
+                        MouseArea {
+                            id: miniModeHover
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: backend.setMiniMode(true)
+                        }
+                    }
 
                     Item {
                         id: addSoundButton
@@ -464,8 +529,8 @@ ApplicationWindow {
                             ? theme.accent
                             : (soundTile.active ? win.tileBorderActive : win.tileBorderRest)
 
-                        Behavior on color { ColorAnimation { duration: 160 } }
-                        Behavior on border.color { ColorAnimation { duration: 160 } }
+                        Behavior on color { ColorAnimation { duration: backend.reduceMotion ? 0 : 160 } }
+                        Behavior on border.color { ColorAnimation { duration: backend.reduceMotion ? 0 : 160 } }
 
                         // Left-click toggles, right-click solos.
                         MouseArea {
@@ -560,8 +625,8 @@ ApplicationWindow {
                                 opacity: soundTile.active ? (0.45 + 0.55 * soundTile.volume) : 0.0
                                 scale: soundTile.active ? (0.90 + 0.12 * soundTile.volume) : 0.82
 
-                                Behavior on opacity { NumberAnimation { duration: 180 } }
-                                Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                                Behavior on opacity { NumberAnimation { duration: backend.reduceMotion ? 0 : 180 } }
+                                Behavior on scale { NumberAnimation { duration: backend.reduceMotion ? 0 : 180; easing.type: Easing.OutCubic } }
                             }
 
                             Rectangle {
@@ -571,7 +636,16 @@ ApplicationWindow {
                                 radius: 39
                                 color: soundTile.active ? win.activeHaloInner : "transparent"
 
-                                Behavior on color { ColorAnimation { duration: 160 } }
+                                Behavior on color { ColorAnimation { duration: backend.reduceMotion ? 0 : 160 } }
+
+                                SoundTileAnimation {
+                                    anchors.fill: parent
+                                    soundKey: soundTile.iconKey
+                                    volume: soundTile.volume
+                                    accentColor: theme.accent
+                                    phase: win.ambientPhase
+                                    active: soundTile.active && backend.playing && win.visible && !backend.reduceMotion && !backend.miniMode
+                                }
 
                                 TintedIcon {
                                     anchors.centerIn: parent
@@ -683,7 +757,7 @@ ApplicationWindow {
                                 opacity: soundTile.active || soundTile.hovered ? 1.0 : 0.0
                                 text: win.formatPercent(soundTile.volume)
 
-                                Behavior on opacity { NumberAnimation { duration: 140 } }
+                                Behavior on opacity { NumberAnimation { duration: backend.reduceMotion ? 0 : 140 } }
                             }
                         }
                     }
@@ -894,6 +968,213 @@ ApplicationWindow {
                 }
             }
         }
+        // Compact floating bar shown in Mini mode.
+        Rectangle {
+            id: miniBar
+            objectName: "miniBar"
+            visible: backend.miniMode
+            anchors.fill: parent
+            anchors.margins: 6
+            radius: theme.radius > 0 ? Math.min(theme.radius, 24) : 14
+            color: win.dockSurface
+            border.width: 1
+            border.color: win.dockBorder
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 10
+                anchors.rightMargin: 10
+                spacing: 10
+
+                AbstractButton {
+                    id: miniPlayButton
+                    objectName: "miniPlayButton"
+                    implicitWidth: 36
+                    implicitHeight: 36
+                    Layout.preferredWidth: 36
+                    Layout.preferredHeight: 36
+                    padding: 0
+                    focusPolicy: Qt.NoFocus
+                    Accessible.name: backend.playing ? qsTr("Pause") : qsTr("Play")
+                    onClicked: backend.togglePlayback()
+
+                    background: Rectangle {
+                        radius: 18
+                        color: theme.accent
+                        opacity: miniPlayButton.down ? 0.84 : 1.0
+                    }
+
+                    contentItem: Item {
+                        TintedIcon {
+                            anchors.centerIn: parent
+                            anchors.horizontalCenterOffset: backend.playing ? 0 : 1
+                            source: backend.playing ? "qrc:/icons/pause.svg" : "qrc:/icons/play.svg"
+                            iconSize: 16
+                            color: theme.accentForeground
+                        }
+                    }
+                }
+
+                RowLayout {
+                    spacing: 6
+
+                    TintedIcon {
+                        source: "qrc:/icons/volume.svg"
+                        iconSize: 16
+                        color: win.mutedText
+                    }
+
+                    Slider {
+                        id: miniMasterSlider
+                        objectName: "miniMasterSlider"
+                        Layout.preferredWidth: 78
+                        Layout.preferredHeight: 22
+                        from: 0.0
+                        to: 1.0
+                        stepSize: 0.01
+                        value: backend.masterVolume
+                        focusPolicy: Qt.NoFocus
+                        Accessible.name: qsTr("Master volume")
+                        onMoved: backend.setMasterVolume(value)
+
+                        background: Rectangle {
+                            x: miniMasterSlider.leftPadding
+                            y: miniMasterSlider.topPadding + miniMasterSlider.availableHeight / 2 - height / 2
+                            implicitWidth: 78
+                            implicitHeight: 4
+                            width: miniMasterSlider.availableWidth
+                            height: implicitHeight
+                            radius: 2
+                            color: win.inactiveTrack
+
+                            Rectangle {
+                                x: win.rightToLeft ? miniMasterSlider.visualPosition * parent.width : 0
+                                width: win.rightToLeft
+                                    ? (1.0 - miniMasterSlider.visualPosition) * parent.width
+                                    : miniMasterSlider.visualPosition * parent.width
+                                height: parent.height
+                                radius: 2
+                                color: theme.accent
+                            }
+                        }
+
+                        handle: Rectangle {
+                            x: miniMasterSlider.leftPadding + miniMasterSlider.visualPosition * (miniMasterSlider.availableWidth - width)
+                            y: miniMasterSlider.topPadding + miniMasterSlider.availableHeight / 2 - height / 2
+                            implicitWidth: 11
+                            implicitHeight: 11
+                            radius: 5.5
+                            color: theme.accent
+                        }
+                    }
+                }
+
+                Rectangle {
+                    Layout.preferredWidth: 1
+                    Layout.preferredHeight: 22
+                    color: win.hairline
+                }
+
+                Flickable {
+                    id: miniChipsFlick
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    clip: true
+                    contentWidth: miniChipsRow.implicitWidth
+                    contentHeight: height
+                    boundsBehavior: Flickable.StopAtBounds
+
+                    Row {
+                        id: miniChipsRow
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 6
+
+                        Label {
+                            visible: backend.activeCount === 0
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: qsTr("No sounds active")
+                            font.pixelSize: 12
+                            color: win.mutedText
+                        }
+
+                        Repeater {
+                            model: backend.sounds
+                            delegate: Rectangle {
+                                required property string soundId
+                                required property string name
+                                required property bool active
+                                required property real volume
+
+                                visible: active
+                                width: visible ? chipRow.implicitWidth + 16 : 0
+                                height: visible ? 28 : 0
+                                radius: 14
+                                color: chipHover.containsMouse ? win.activeHaloInner : win.tileActiveSurface
+                                border.width: 1
+                                border.color: win.tileBorderActive
+
+                                Row {
+                                    id: chipRow
+                                    anchors.centerIn: parent
+                                    spacing: 5
+
+                                    Label {
+                                        text: name
+                                        font.pixelSize: 11
+                                        font.weight: Font.Medium
+                                        color: theme.accent
+                                    }
+
+                                    Label {
+                                        text: win.formatPercent(volume)
+                                        font.pixelSize: 10
+                                        color: win.mutedText
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: chipHover
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: backend.toggleSound(soundId)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Item {
+                    id: miniExpandButton
+                    objectName: "miniExpandButton"
+                    Layout.preferredWidth: 32
+                    Layout.preferredHeight: 32
+                    Accessible.role: Accessible.Button
+                    Accessible.name: qsTr("Full view")
+
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: 16
+                        color: miniExpandHover.containsMouse ? win.tileHoverSurface : "transparent"
+                    }
+
+                    TintedIcon {
+                        anchors.centerIn: parent
+                        source: "qrc:/icons/maximize.svg"
+                        iconSize: 16
+                        color: theme.foreground
+                    }
+
+                    MouseArea {
+                        id: miniExpandHover
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: backend.setMiniMode(false)
+                    }
+                }
+            }
+        }
     }
 
     // Presets popover anchored under the top-left Presets pill.
@@ -950,9 +1231,22 @@ ApplicationWindow {
 
                     RowLayout {
                         anchors.fill: parent
-                        anchors.leftMargin: 10
+                        anchors.leftMargin: 8
                         anchors.rightMargin: 6
-                        spacing: 8
+                        spacing: 6
+
+                        ToolButton {
+                            objectName: "favoritePreset_" + index
+                            Layout.preferredWidth: 24
+                            Layout.preferredHeight: 24
+                            padding: 0
+                            focusPolicy: Qt.NoFocus
+                            text: modelData.favorite ? "★" : "☆"
+                            font.pixelSize: 13
+                            palette.buttonText: modelData.favorite ? theme.accent : win.mutedText
+                            Accessible.name: qsTr("Toggle favorite")
+                            onClicked: backend.togglePresetFavorite(modelData.name)
+                        }
 
                         Label {
                             visible: index < 9
@@ -1024,6 +1318,77 @@ ApplicationWindow {
                     }
                 }
             }
+
+            Rectangle {
+                visible: backend.recentMixes.length > 0
+                Layout.fillWidth: true
+                Layout.preferredHeight: 1
+                color: win.hairline
+            }
+
+            RowLayout {
+                visible: backend.recentMixes.length > 0
+                Layout.fillWidth: true
+
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Recent mixes")
+                    font.pixelSize: 12
+                    font.weight: Font.DemiBold
+                    color: win.mutedText
+                }
+
+                ToolButton {
+                    padding: 4
+                    focusPolicy: Qt.NoFocus
+                    text: qsTr("Clear")
+                    font.pixelSize: 11
+                    onClicked: backend.clearRecentMixes()
+                }
+            }
+
+            Repeater {
+                model: backend.recentMixes
+                delegate: Rectangle {
+                    required property var modelData
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 30
+                    radius: 6
+                    color: recentHover.containsMouse ? win.tileHoverSurface : "transparent"
+
+                    MouseArea {
+                        id: recentHover
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            backend.applyRecentMix(modelData.index)
+                            presetsPopup.close()
+                        }
+                    }
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 8
+                        anchors.rightMargin: 8
+                        spacing: 6
+
+                        Label {
+                            Layout.fillWidth: true
+                            elide: Text.ElideRight
+                            text: modelData.label
+                            font.pixelSize: 12
+                            color: theme.foreground
+                        }
+
+                        Label {
+                            text: String(modelData.soundCount)
+                            font.pixelSize: 11
+                            color: win.mutedText
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -1082,7 +1447,7 @@ ApplicationWindow {
                     radius: 9
                     color: toggleRow.checked ? theme.accent : win.inactiveTrack
 
-                    Behavior on color { ColorAnimation { duration: 140 } }
+                    Behavior on color { ColorAnimation { duration: backend.reduceMotion ? 0 : 140 } }
 
                     Rectangle {
                         width: 14
@@ -1095,7 +1460,7 @@ ApplicationWindow {
                         color: toggleRow.checked ? theme.accentForeground : theme.foreground
                         opacity: toggleRow.checked ? 1.0 : 0.75
 
-                        Behavior on x { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+                        Behavior on x { NumberAnimation { duration: backend.reduceMotion ? 0 : 140; easing.type: Easing.OutCubic } }
                     }
                 }
             }
@@ -1165,12 +1530,28 @@ ApplicationWindow {
                 onToggled: function(value) { backend.setKeepPlayingOnClose(value) }
             }
 
+            MenuToggleRow {
+                objectName: "reduceMotionSwitch"
+                labelText: qsTr("Reduce motion")
+                checked: backend.reduceMotion
+                onToggled: function(value) { backend.setReduceMotion(value) }
+            }
+
             Rectangle {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 1
                 Layout.topMargin: 4
                 Layout.bottomMargin: 4
                 color: win.hairline
+            }
+
+            MenuActionRow {
+                labelText: qsTr("Mini mode")
+                shortcutHint: "M"
+                onTriggered: {
+                    menuPopup.close()
+                    backend.toggleMiniMode()
+                }
             }
 
             MenuActionRow {
@@ -1367,8 +1748,8 @@ ApplicationWindow {
                         border.width: 1
                         border.color: padMouse.containsMouse ? win.tileBorderActive : win.tileBorderRest
 
-                        Behavior on color { ColorAnimation { duration: 140 } }
-                        Behavior on border.color { ColorAnimation { duration: 140 } }
+                        Behavior on color { ColorAnimation { duration: backend.reduceMotion ? 0 : 140 } }
+                        Behavior on border.color { ColorAnimation { duration: backend.reduceMotion ? 0 : 140 } }
 
                         Label {
                             anchors.centerIn: parent
@@ -1598,6 +1979,7 @@ ApplicationWindow {
                     { keys: "Enter", action: qsTr("Toggle selected sound") },
                     { keys: "S", action: qsTr("Solo selected sound") },
                     { keys: "F", action: qsTr("Filter active sounds") },
+                    { keys: "M", action: qsTr("Mini mode") },
                     { keys: "A", action: qsTr("Add custom sound") },
                     { keys: "H / L", action: qsTr("Adjust selected volume") },
                     { keys: "+ / -", action: qsTr("Adjust master volume") },
