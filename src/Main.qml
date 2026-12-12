@@ -246,6 +246,252 @@ ApplicationWindow {
         }
     }
 
+    component BackdropSwitch: Item {
+        id: swRoot
+        property bool checked: false
+        signal toggled(bool value)
+
+        implicitWidth: 36
+        implicitHeight: 20
+        opacity: enabled ? 1.0 : 0.45
+        Accessible.role: Accessible.CheckBox
+        Accessible.checked: checked
+
+        Rectangle {
+            anchors.fill: parent
+            radius: 10
+            color: swRoot.checked ? theme.accent : win.inactiveTrack
+
+            Behavior on color { ColorAnimation { duration: backend.reduceMotion ? 0 : 140 } }
+
+            Rectangle {
+                width: 14
+                height: 14
+                radius: 7
+                anchors.verticalCenter: parent.verticalCenter
+                x: win.rightToLeft
+                    ? (swRoot.checked ? 3 : parent.width - width - 3)
+                    : (swRoot.checked ? parent.width - width - 3 : 3)
+                color: swRoot.checked ? theme.accentForeground : theme.foreground
+                opacity: swRoot.checked ? 1.0 : 0.78
+
+                Behavior on x { NumberAnimation { duration: backend.reduceMotion ? 0 : 140; easing.type: Easing.OutCubic } }
+            }
+        }
+
+        MouseArea {
+            anchors.fill: parent
+            enabled: swRoot.enabled
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: swRoot.toggled(!swRoot.checked)
+        }
+    }
+
+    component BackdropPillButton: Rectangle {
+        id: pillBtn
+        property string text: ""
+        property bool primary: false
+        property bool danger: false
+        property bool btnEnabled: true
+        signal clicked()
+
+        implicitWidth: Math.max(68, pillBtnLabel.implicitWidth + 28)
+        implicitHeight: 34
+        radius: 17
+        opacity: btnEnabled ? (pillBtnMouse.pressed ? 0.84 : 1.0) : 0.42
+        color: primary
+            ? theme.accent
+            : (danger
+                ? (pillBtnMouse.containsMouse
+                    ? Qt.rgba(theme.colors.red.r, theme.colors.red.g, theme.colors.red.b, 0.22)
+                    : Qt.rgba(theme.colors.red.r, theme.colors.red.g, theme.colors.red.b, 0.13))
+                : (pillBtnMouse.containsMouse ? win.tileHoverSurface : win.tileRestSurface))
+        border.width: primary ? 0 : 1
+        border.color: danger
+            ? Qt.rgba(theme.colors.red.r, theme.colors.red.g, theme.colors.red.b, 0.35)
+            : win.tileBorderRest
+
+        Behavior on color { ColorAnimation { duration: backend.reduceMotion ? 0 : 130 } }
+
+        Label {
+            id: pillBtnLabel
+            anchors.centerIn: parent
+            text: pillBtn.text
+            font.pixelSize: 13
+            font.weight: Font.Medium
+            color: pillBtn.primary
+                ? theme.accentForeground
+                : (pillBtn.danger ? theme.colors.red : theme.foreground)
+        }
+
+        MouseArea {
+            id: pillBtnMouse
+            anchors.fill: parent
+            enabled: pillBtn.btnEnabled
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: pillBtn.clicked()
+        }
+    }
+
+    component BackdropStepper: Rectangle {
+        id: stepper
+        property string valueText: ""
+        property bool stepperEnabled: true
+        property bool accentValue: false
+        signal decrement()
+        signal increment()
+
+        implicitWidth: 112
+        implicitHeight: 32
+        radius: 16
+        color: win.tileRestSurface
+        border.width: 1
+        border.color: win.tileBorderRest
+        opacity: stepperEnabled ? 1.0 : 0.45
+
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: 3
+            anchors.rightMargin: 3
+            spacing: 2
+
+            Rectangle {
+                Layout.preferredWidth: 26
+                Layout.preferredHeight: 26
+                radius: 13
+                color: stepper.stepperEnabled && decMouse.containsMouse ? win.tileHoverSurface : "transparent"
+
+                Label {
+                    anchors.centerIn: parent
+                    text: "−"
+                    font.pixelSize: 14
+                    color: theme.foreground
+                }
+
+                MouseArea {
+                    id: decMouse
+                    anchors.fill: parent
+                    enabled: stepper.stepperEnabled
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: stepper.decrement()
+                }
+            }
+
+            Label {
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignHCenter
+                text: stepper.valueText
+                font.pixelSize: 13
+                font.weight: Font.Medium
+                color: stepper.accentValue ? theme.accent : theme.foreground
+            }
+
+            Rectangle {
+                Layout.preferredWidth: 26
+                Layout.preferredHeight: 26
+                radius: 13
+                color: stepper.stepperEnabled && incMouse.containsMouse ? win.tileHoverSurface : "transparent"
+
+                Label {
+                    anchors.centerIn: parent
+                    text: "+"
+                    font.pixelSize: 14
+                    color: theme.foreground
+                }
+
+                MouseArea {
+                    id: incMouse
+                    anchors.fill: parent
+                    enabled: stepper.stepperEnabled
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: stepper.increment()
+                }
+            }
+        }
+    }
+
+    component BackdropComboBox: ComboBox {
+        id: combo
+        implicitHeight: 34
+        font.pixelSize: 13
+        focusPolicy: Qt.NoFocus
+
+        background: Rectangle {
+            radius: 9
+            color: combo.hovered || combo.popup.visible ? win.tileHoverSurface : win.tileRestSurface
+            border.width: 1
+            border.color: combo.popup.visible ? theme.accent : win.tileBorderRest
+        }
+
+        contentItem: Label {
+            leftPadding: 11
+            rightPadding: 26
+            text: combo.displayText
+            font.pixelSize: 13
+            color: theme.foreground
+            verticalAlignment: Text.AlignVCenter
+            elide: Text.ElideRight
+        }
+
+        indicator: Label {
+            x: win.rightToLeft ? 10 : combo.width - width - 10
+            y: (combo.height - height) / 2
+            text: "▾"
+            font.pixelSize: 12
+            color: win.mutedText
+        }
+
+        delegate: ItemDelegate {
+            id: comboDelegate
+            required property var modelData
+            required property int index
+            width: ListView.view ? ListView.view.width : combo.width
+            height: 32
+            highlighted: combo.highlightedIndex === index
+
+            background: Rectangle {
+                radius: 6
+                color: comboDelegate.highlighted ? win.activeHaloInner
+                    : (comboDelegate.hovered ? win.tileHoverSurface : "transparent")
+            }
+
+            contentItem: Label {
+                text: comboDelegate.modelData
+                font.pixelSize: 13
+                font.weight: combo.currentIndex === comboDelegate.index ? Font.Medium : Font.Normal
+                color: combo.currentIndex === comboDelegate.index ? theme.accent : theme.foreground
+                verticalAlignment: Text.AlignVCenter
+                elide: Text.ElideRight
+            }
+        }
+
+        popup: Popup {
+            y: combo.height + 4
+            width: combo.width
+            implicitHeight: Math.min(contentItem.implicitHeight + 12, 220)
+            padding: 6
+
+            background: Rectangle {
+                radius: 10
+                color: win.dockSurface
+                border.width: 1
+                border.color: win.dockBorder
+            }
+
+            contentItem: ListView {
+                clip: true
+                implicitHeight: contentHeight
+                model: combo.popup.visible ? combo.delegateModel : null
+                currentIndex: combo.highlightedIndex
+                spacing: 2
+            }
+        }
+    }
+
     // Subtle atmospheric canvas depth derived strictly from the active Omarchy theme.
     Rectangle {
         anchors.fill: parent
@@ -2571,7 +2817,7 @@ ApplicationWindow {
             // Optional Wake-me fade-in alarm + Sleep mode button.
             RowLayout {
                 Layout.fillWidth: true
-                spacing: 8
+                spacing: 10
 
                 Label {
                     Layout.fillWidth: true
@@ -2580,41 +2826,26 @@ ApplicationWindow {
                     color: theme.foreground
                 }
 
-                ToolButton {
-                    enabled: backend.wakeEnabled
-                    padding: 4
-                    focusPolicy: Qt.NoFocus
-                    text: "−"
-                    onClicked: {
+                BackdropStepper {
+                    Layout.preferredWidth: 112
+                    stepperEnabled: backend.wakeEnabled
+                    accentValue: backend.wakeEnabled
+                    valueText: win.formatClock(backend.wakeHour, backend.wakeMinute)
+                    onDecrement: {
                         let mins = backend.wakeHour * 60 + backend.wakeMinute - 15
                         if (mins < 0) mins += 1440
                         backend.setWakeTime(Math.floor(mins / 60), mins % 60)
                     }
-                }
-
-                Label {
-                    text: win.formatClock(backend.wakeHour, backend.wakeMinute)
-                    font.pixelSize: 13
-                    font.weight: Font.Medium
-                    color: backend.wakeEnabled ? theme.accent : win.mutedText
-                }
-
-                ToolButton {
-                    enabled: backend.wakeEnabled
-                    padding: 4
-                    focusPolicy: Qt.NoFocus
-                    text: "+"
-                    onClicked: {
+                    onIncrement: {
                         const mins = (backend.wakeHour * 60 + backend.wakeMinute + 15) % 1440
                         backend.setWakeTime(Math.floor(mins / 60), mins % 60)
                     }
                 }
 
-                Switch {
+                BackdropSwitch {
                     objectName: "wakeSwitch"
                     checked: backend.wakeEnabled
-                    focusPolicy: Qt.NoFocus
-                    onToggled: backend.setWakeEnabled(checked)
+                    onToggled: function(value) { backend.setWakeEnabled(value) }
                 }
             }
 
@@ -2751,6 +2982,7 @@ ApplicationWindow {
                     spacing: 2
 
                     Label {
+                        Layout.fillWidth: true
                         text: qsTr("Random one-shots")
                         font.pixelSize: 15
                         font.weight: Font.DemiBold
@@ -2758,17 +2990,17 @@ ApplicationWindow {
                     }
 
                     Label {
+                        Layout.fillWidth: true
                         text: qsTr("Layer occasional nature events")
                         font.pixelSize: 12
                         color: win.mutedText
                     }
                 }
 
-                Switch {
+                BackdropSwitch {
                     objectName: "oneShotsSwitch"
                     checked: backend.oneShotsEnabled
-                    focusPolicy: Qt.NoFocus
-                    onToggled: backend.setOneShotsEnabled(checked)
+                    onToggled: function(value) { backend.setOneShotsEnabled(value) }
                 }
             }
 
@@ -2819,6 +3051,7 @@ ApplicationWindow {
                 delegate: RowLayout {
                     required property var modelData
                     Layout.fillWidth: true
+                    Layout.preferredHeight: 28
                     spacing: 8
 
                     Label {
@@ -2828,11 +3061,10 @@ ApplicationWindow {
                         color: backend.oneShotsEnabled ? theme.foreground : win.mutedText
                     }
 
-                    CheckBox {
+                    BackdropSwitch {
                         enabled: backend.oneShotsEnabled
                         checked: !!backend.oneShotEvents[modelData.id]
-                        focusPolicy: Qt.NoFocus
-                        onToggled: backend.setOneShotEventEnabled(modelData.id, checked)
+                        onToggled: function(value) { backend.setOneShotEventEnabled(modelData.id, value) }
                     }
                 }
             }
@@ -2844,10 +3076,10 @@ ApplicationWindow {
         id: focusPopup
         objectName: "focusPopup"
         anchors.centerIn: Overlay.overlay
-        width: 370
+        width: 368
         modal: true
         focus: true
-        padding: 20
+        padding: 22
 
         Overlay.modal: Rectangle {
             color: theme.light ? Qt.rgba(0, 0, 0, 0.25) : Qt.rgba(0, 0, 0, 0.55)
@@ -2861,7 +3093,7 @@ ApplicationWindow {
 
         ColumnLayout {
             width: parent.width
-            spacing: 12
+            spacing: 14
             LayoutMirroring.enabled: win.rightToLeft
             LayoutMirroring.childrenInherit: true
 
@@ -2874,6 +3106,7 @@ ApplicationWindow {
                     spacing: 2
 
                     Label {
+                        Layout.fillWidth: true
                         text: backend.focusActive
                             ? win.focusStageLabel(backend.focusStage) + " · " + win.formatCountdown(backend.focusRemainingSeconds)
                             : qsTr("Focus session")
@@ -2883,6 +3116,7 @@ ApplicationWindow {
                     }
 
                     Label {
+                        Layout.fillWidth: true
                         text: backend.focusActive
                             ? qsTr("Cycle %1 of %2").arg(backend.focusCycle).arg(backend.focusLongBreakInterval)
                             : qsTr("Timed focus and break intervals")
@@ -2891,25 +3125,23 @@ ApplicationWindow {
                     }
                 }
 
-                Button {
+                BackdropPillButton {
+                    visible: backend.focusActive
+                    text: qsTr("Skip")
+                    onClicked: backend.skipFocusStage()
+                }
+
+                BackdropPillButton {
                     objectName: "focusStartStopButton"
                     text: backend.focusActive ? qsTr("Stop") : qsTr("Start")
-                    Material.roundedScale: theme.radius
-                    focusPolicy: Qt.NoFocus
+                    primary: !backend.focusActive
+                    danger: backend.focusActive
                     onClicked: {
                         if (backend.focusActive)
                             backend.stopFocusSession()
                         else
                             backend.startFocusSession()
                     }
-                }
-
-                Button {
-                    visible: backend.focusActive
-                    text: qsTr("Skip")
-                    Material.roundedScale: theme.radius
-                    focusPolicy: Qt.NoFocus
-                    onClicked: backend.skipFocusStage()
                 }
             }
 
@@ -2922,69 +3154,76 @@ ApplicationWindow {
             GridLayout {
                 Layout.fillWidth: true
                 columns: 2
-                columnSpacing: 12
-                rowSpacing: 8
+                columnSpacing: 14
+                rowSpacing: 10
 
-                Label { text: qsTr("Work (min)"); font.pixelSize: 12; color: win.mutedText }
-                RowLayout {
+                Label { text: qsTr("Work (min)"); font.pixelSize: 13; color: win.mutedText }
+                BackdropStepper {
                     Layout.alignment: Qt.AlignRight
-                    ToolButton { text: "−"; padding: 2; focusPolicy: Qt.NoFocus; onClicked: backend.setFocusWorkMinutes(backend.focusWorkMinutes - 5) }
-                    Label { text: String(backend.focusWorkMinutes); font.pixelSize: 13; font.weight: Font.Medium; Layout.preferredWidth: 26; horizontalAlignment: Text.AlignHCenter }
-                    ToolButton { text: "+"; padding: 2; focusPolicy: Qt.NoFocus; onClicked: backend.setFocusWorkMinutes(backend.focusWorkMinutes + 5) }
+                    valueText: String(backend.focusWorkMinutes)
+                    onDecrement: backend.setFocusWorkMinutes(backend.focusWorkMinutes - 5)
+                    onIncrement: backend.setFocusWorkMinutes(backend.focusWorkMinutes + 5)
                 }
 
-                Label { text: qsTr("Break (min)"); font.pixelSize: 12; color: win.mutedText }
-                RowLayout {
+                Label { text: qsTr("Break (min)"); font.pixelSize: 13; color: win.mutedText }
+                BackdropStepper {
                     Layout.alignment: Qt.AlignRight
-                    ToolButton { text: "−"; padding: 2; focusPolicy: Qt.NoFocus; onClicked: backend.setFocusBreakMinutes(backend.focusBreakMinutes - 1) }
-                    Label { text: String(backend.focusBreakMinutes); font.pixelSize: 13; font.weight: Font.Medium; Layout.preferredWidth: 26; horizontalAlignment: Text.AlignHCenter }
-                    ToolButton { text: "+"; padding: 2; focusPolicy: Qt.NoFocus; onClicked: backend.setFocusBreakMinutes(backend.focusBreakMinutes + 1) }
+                    valueText: String(backend.focusBreakMinutes)
+                    onDecrement: backend.setFocusBreakMinutes(backend.focusBreakMinutes - 1)
+                    onIncrement: backend.setFocusBreakMinutes(backend.focusBreakMinutes + 1)
                 }
 
-                Label { text: qsTr("Long break (min)"); font.pixelSize: 12; color: win.mutedText }
-                RowLayout {
+                Label { text: qsTr("Long break (min)"); font.pixelSize: 13; color: win.mutedText }
+                BackdropStepper {
                     Layout.alignment: Qt.AlignRight
-                    ToolButton { text: "−"; padding: 2; focusPolicy: Qt.NoFocus; onClicked: backend.setFocusLongBreakMinutes(backend.focusLongBreakMinutes - 5) }
-                    Label { text: String(backend.focusLongBreakMinutes); font.pixelSize: 13; font.weight: Font.Medium; Layout.preferredWidth: 26; horizontalAlignment: Text.AlignHCenter }
-                    ToolButton { text: "+"; padding: 2; focusPolicy: Qt.NoFocus; onClicked: backend.setFocusLongBreakMinutes(backend.focusLongBreakMinutes + 5) }
+                    valueText: String(backend.focusLongBreakMinutes)
+                    onDecrement: backend.setFocusLongBreakMinutes(backend.focusLongBreakMinutes - 5)
+                    onIncrement: backend.setFocusLongBreakMinutes(backend.focusLongBreakMinutes + 5)
                 }
 
-                Label { text: qsTr("Work preset"); font.pixelSize: 12; color: win.mutedText }
-                ComboBox {
+                Label { text: qsTr("Work preset"); font.pixelSize: 13; color: win.mutedText }
+                BackdropComboBox {
                     Layout.fillWidth: true
-                    focusPolicy: Qt.NoFocus
                     model: win.presetNames()
                     currentIndex: Math.max(0, model.indexOf(backend.focusWorkPreset))
                     onActivated: backend.setFocusWorkPreset(currentText)
                 }
 
-                Label { text: qsTr("Break preset"); font.pixelSize: 12; color: win.mutedText }
-                ComboBox {
+                Label { text: qsTr("Break preset"); font.pixelSize: 13; color: win.mutedText }
+                BackdropComboBox {
                     Layout.fillWidth: true
-                    focusPolicy: Qt.NoFocus
                     model: win.presetNames()
                     currentIndex: Math.max(0, model.indexOf(backend.focusBreakPreset))
                     onActivated: backend.setFocusBreakPreset(currentText)
                 }
             }
 
-            RowLayout {
+            Rectangle {
                 Layout.fillWidth: true
-                Label { Layout.fillWidth: true; text: qsTr("Transition chime"); font.pixelSize: 13 }
-                Switch {
-                    checked: backend.focusChimeEnabled
-                    focusPolicy: Qt.NoFocus
-                    onToggled: backend.setFocusChimeEnabled(checked)
-                }
+                Layout.preferredHeight: 1
+                color: win.hairline
             }
 
-            RowLayout {
+            ColumnLayout {
                 Layout.fillWidth: true
-                Label { Layout.fillWidth: true; text: qsTr("Desktop notification"); font.pixelSize: 13 }
-                Switch {
-                    checked: backend.focusNotifyEnabled
-                    focusPolicy: Qt.NoFocus
-                    onToggled: backend.setFocusNotifyEnabled(checked)
+                spacing: 10
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    Label { Layout.fillWidth: true; text: qsTr("Transition chime"); font.pixelSize: 13; color: theme.foreground }
+                    BackdropSwitch {
+                        checked: backend.focusChimeEnabled
+                        onToggled: function(value) { backend.setFocusChimeEnabled(value) }
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    Label { Layout.fillWidth: true; text: qsTr("Desktop notification"); font.pixelSize: 13; color: theme.foreground }
+                    BackdropSwitch {
+                        checked: backend.focusNotifyEnabled
+                        onToggled: function(value) { backend.setFocusNotifyEnabled(value) }
+                    }
                 }
             }
         }
@@ -3187,6 +3426,7 @@ ApplicationWindow {
                     spacing: 2
 
                     Label {
+                        Layout.fillWidth: true
                         text: qsTr("Window-aware presets")
                         font.pixelSize: 15
                         font.weight: Font.DemiBold
@@ -3194,17 +3434,17 @@ ApplicationWindow {
                     }
 
                     Label {
+                        Layout.fillWidth: true
                         text: qsTr("Switch presets when a window is focused")
                         font.pixelSize: 12
                         color: win.mutedText
                     }
                 }
 
-                Switch {
+                BackdropSwitch {
                     objectName: "windowRulesSwitch"
                     checked: backend.windowRulesEnabled
-                    focusPolicy: Qt.NoFocus
-                    onToggled: backend.setWindowRulesEnabled(checked)
+                    onToggled: function(value) { backend.setWindowRulesEnabled(value) }
                 }
             }
 
@@ -3216,34 +3456,43 @@ ApplicationWindow {
 
             RowLayout {
                 Layout.fillWidth: true
-                spacing: 6
+                spacing: 8
 
                 TextField {
                     id: windowClassField
                     objectName: "windowClassField"
                     Layout.fillWidth: true
+                    Layout.preferredHeight: 34
                     placeholderText: qsTr("Window class (e.g. code)")
                     font.pixelSize: 12
+                    leftPadding: 10
+                    rightPadding: 10
+                    verticalAlignment: TextInput.AlignVCenter
+                    background: Rectangle {
+                        radius: 9
+                        color: win.tileRestSurface
+                        border.width: 1
+                        border.color: windowClassField.activeFocus ? theme.accent : win.tileBorderRest
+                    }
                     onAccepted: {
                         if (backend.addWindowRule(text, windowRulePresetCombo.currentText))
                             text = ""
                     }
                 }
 
-                ComboBox {
+                BackdropComboBox {
                     id: windowRulePresetCombo
                     objectName: "windowRulePresetCombo"
-                    Layout.preferredWidth: 124
-                    focusPolicy: Qt.NoFocus
+                    Layout.preferredWidth: 128
                     model: win.presetNames()
                 }
 
-                Button {
+                BackdropPillButton {
                     objectName: "addWindowRuleButton"
                     text: qsTr("Add")
-                    enabled: windowClassField.text.trim().length > 0 && windowRulePresetCombo.currentText.length > 0
-                    Material.roundedScale: theme.radius
-                    focusPolicy: Qt.NoFocus
+                    primary: true
+                    implicitWidth: 62
+                    btnEnabled: windowClassField.text.trim().length > 0 && windowRulePresetCombo.currentText.length > 0
                     onClicked: {
                         if (backend.addWindowRule(windowClassField.text, windowRulePresetCombo.currentText))
                             windowClassField.text = ""
