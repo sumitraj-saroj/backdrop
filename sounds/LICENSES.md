@@ -8,7 +8,7 @@ White noise, pink noise, and brown noise are generated in real time by the audio
 |---|---|---|---|---|---|
 | `rain.ogg` | Rain | kvgarlic | CC0 1.0 | https://commons.wikimedia.org/wiki/File:Light_Rain_Distant_Thunder_July_5th_2016.wav | 2026-12-12 |
 | `thunderstorm.ogg` | Thunderstorm | ezwa | Public Domain | https://commons.wikimedia.org/wiki/File:Rain_and_thunder_(1).ogg | 2026-12-12 |
-| `wind.ogg` | Wind | Tvabutzku1234 | CC0 1.0 | https://commons.wikimedia.org/wiki/File:Howling_wind.ogg | 2026-12-12 |
+| `wind.ogg` | Wind | felix.blume | CC0 1.0 | https://freesound.org/people/felix.blume/sounds/217506/ | 2026-12-12 |
 | `ocean.ogg` | Ocean Waves | earthcalling | Public Domain | https://commons.wikimedia.org/wiki/File:On_a_pebble_beach.ogg | 2026-12-12 |
 | `forest.ogg` | Forest Birds | ezwa | Public Domain | https://commons.wikimedia.org/wiki/File:Birds_singing_in_garden.ogg | 2026-12-12 |
 | `campfire.ogg` | Campfire | ezwa | Public Domain | https://commons.wikimedia.org/wiki/File:Dry_grass_burning_in_open_fireplace.ogg | 2026-12-12 |
