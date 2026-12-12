@@ -60,6 +60,16 @@ Dependencies on Arch / Omarchy (all pre-installed on Omarchy):
 ./install.sh --purge
 ```
 
+### Omarchy Bar Plugin
+
+`./install.sh` automatically installs the `sumit.backdrop` bar widget plugin to `~/.config/omarchy/plugins/sumit.backdrop` when Omarchy is detected. Enable it on your bar with:
+
+```bash
+omarchy plugin enable sumit.backdrop
+```
+
+The bar widget shows live playback status and sleep timer countdown, lets you left-click to toggle playback, right-click to open Backdrop, and scroll to adjust master volume.
+
 ### Run from Source
 
 ```bash

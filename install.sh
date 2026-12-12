@@ -82,6 +82,51 @@ run_privileged() {
   fi
 }
 
+ensure_dependencies() {
+  if ! command -v pacman >/dev/null 2>&1; then
+    return
+  fi
+
+  local -a deps=(
+    base-devel
+    cmake
+    qt6-base
+    qt6-declarative
+    qt6-multimedia
+    qt6-svg
+    qt6-wayland
+    libsndfile
+  )
+  local -a missing=()
+  mapfile -t missing < <(pacman -T "${deps[@]}" 2>/dev/null || true)
+
+  if [[ ${#missing[@]} -eq 0 ]]; then
+    return
+  fi
+
+  printf 'Missing dependencies: %s\n' "${missing[*]}"
+  if [[ ! -t 0 ]]; then
+    printf 'install.sh: install missing packages with pacman before continuing.\n' >&2
+    exit 1
+  fi
+
+  local reply=""
+  read -r -p "Install missing packages with pacman? [y/N] " reply
+  case "$reply" in
+    [yY]|[yY][eE][sS])
+      if [[ "$EUID" -eq 0 ]]; then
+        pacman -S --needed "${missing[@]}"
+      else
+        sudo pacman -S --needed "${missing[@]}"
+      fi
+      ;;
+    *)
+      printf 'install.sh: aborted; missing dependencies were not installed.\n' >&2
+      exit 1
+      ;;
+  esac
+}
+
 refresh_caches() {
   local datadir="$1"
   if [[ -d "${datadir}/icons/hicolor" ]] && command -v gtk-update-icon-cache >/dev/null 2>&1; then
@@ -114,6 +159,9 @@ install_plugin() {
     chown -R "${SUDO_USER}:${user_group}" "$dest"
   fi
   printf 'Installed Omarchy bar plugin to %s\n' "$dest"
+  if command -v omarchy >/dev/null 2>&1; then
+    printf "Enable it on the bar with: omarchy plugin enable sumit.backdrop\n"
+  fi
 }
 
 uninstall_plugin() {
@@ -125,6 +173,7 @@ uninstall_plugin() {
 }
 
 do_install() {
+  ensure_dependencies
   "$root/bin/build"
   run_privileged cmake --install "$root/build" --prefix "$prefix"
   refresh_caches "${prefix}/share"
