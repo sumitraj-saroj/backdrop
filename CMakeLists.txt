@@ -40,6 +40,7 @@ include(GNUInstallDirs)
 install(TARGETS backdrop RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES share/backdrop.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 install(FILES share/backdrop.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
+install(FILES share/io.omarchy.backdrop.metainfo.xml DESTINATION ${CMAKE_INSTALL_DATADIR}/metainfo)
 install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/backdrop)
 install(DIRECTORY sounds/ DESTINATION ${CMAKE_INSTALL_DATADIR}/backdrop/sounds
   FILES_MATCHING PATTERN "*.ogg" PATTERN "LICENSES.md")

@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.omarchy.backdrop</id>
+  <name>Backdrop</name>
+  <summary>Calm ambient sound mixer</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+
+  <developer id="io.github.sumitraj-saroj">
+    <name>Sumiraj Saroj</name>
+  </developer>
+
+  <description>
+    <p>
+      Backdrop is a calm, lightweight ambient sound mixer built for Omarchy.
+      Mix nine field-recorded nature loops (rain, thunderstorm, wind, ocean waves,
+      forest birds, campfire, cafe chatter, night crickets, and flowing river) with
+      real-time white, pink, and brown noise generators or your own custom sounds.
+    </p>
+    <p>
+      Features include gapless equal-power looping, saved mix presets, a sleep timer
+      with smooth fade-out, MPRIS2 media controls, CLI automation, and live Omarchy
+      theming and language switching.
+    </p>
+  </description>
+
+  <launchable type="desktop-id">backdrop.desktop</launchable>
+
+  <url type="homepage">https://github.com/sumitraj-saroj/backdrop</url>
+  <url type="bugtracker">https://github.com/sumitraj-saroj/backdrop/issues</url>
+
+  <screenshots>
+    <screenshot type="default">
+      <caption>Backdrop ambient sound mixer</caption>
+      <image>https://raw.githubusercontent.com/sumitraj-saroj/backdrop/main/docs/screenshot.png</image>
+    </screenshot>
+  </screenshots>
+
+  <provides>
+    <binary>backdrop</binary>
+  </provides>
+
+  <categories>
+    <category>AudioVideo</category>
+    <category>Audio</category>
+  </categories>
+
+  <content_rating type="oars-1.1" />
+
+  <releases>
+    <release version="0.2.0" date="2026-12-12">
+      <description>
+        <p>
+          Added saved mix presets, background playback, custom sleep timer presets,
+          per-sound solo and active-only filtering, custom user sounds, and the
+          Omarchy bar widget plugin.
+        </p>
+      </description>
+    </release>
+    <release version="0.1.0" date="2026-12-12">
+      <description>
+        <p>Initial release of Backdrop.</p>
+      </description>
+    </release>
+  </releases>
+</component>
