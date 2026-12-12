@@ -2,6 +2,12 @@
 
 ## v0.3.0 — In Progress
 
+### Phase 4: Focus and Sleep
+- Added configurable **Focus sessions** (Pomodoro work/break/long-break cycles, per-stage presets, optional synthesized transition chime, optional desktop notifications, `--focus start|stop|status` CLI, and live stage/countdown in the window and Omarchy bar widget).
+- Added **Gentle sleep fade** option (30 / 45 / 60 min gradual attenuation before the final 5-second pause fade).
+- Added dark minimal **Sleep mode** (`N`) with large timer/clock readout and optional **Wake me** scheduled fade-in alarm.
+- Added **Breathing guide** (`B`) supporting 4-7-8 and Box breathing patterns while respecting **Reduce motion**.
+
 ### Phase 3: Audio Controls
 - Added collapsible per-tile **Pan** (`-1..1` constant-power stereo panning) and **Distance** (`0..1` low-pass filter) controls, hidden by default.
 - Added global **Warmth** high-frequency roll-off control in the Master volume popover.

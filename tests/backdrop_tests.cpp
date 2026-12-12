@@ -778,6 +778,28 @@ private slots:
         QVERIFY(!backend.miniMode());
         QVERIFY(!miniBar->property("visible").toBool());
 
+        // O opens focusPopup, B opens breathingPopup, N toggles sleepMode.
+        auto *focusPopup = window->findChild<QObject *>("focusPopup");
+        auto *breathingPopup = window->findChild<QObject *>("breathingPopup");
+        auto *sleepOverlay = item(window->contentItem(), "sleepOverlay");
+        QVERIFY(focusPopup && breathingPopup && sleepOverlay);
+        QTest::keyClick(window, 'o');
+        QTRY_VERIFY(focusPopup->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!focusPopup->property("visible").toBool());
+
+        QTest::keyClick(window, 'b');
+        QTRY_VERIFY(breathingPopup->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!breathingPopup->property("visible").toBool());
+
+        QTest::keyClick(window, 'n');
+        QVERIFY(backend.sleepMode());
+        QVERIFY(sleepOverlay->property("visible").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QVERIFY(!backend.sleepMode());
+        QVERIFY(!sleepOverlay->property("visible").toBool());
+
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);
     }
@@ -1115,6 +1137,113 @@ private slots:
         backend.setDuckingEnabled(false);
         QVERIFY(!backend.duckingActive());
         QCOMPARE(backend.mixer()->duckingTarget(), 1.0f);
+    }
+
+    void focusSessionCyclesPresetsChimeAndCli() {
+        QTemporaryDir dir;
+        const QString statePath = dir.filePath("state.json");
+        const QString soundsDir = QFileInfo(QFINDTESTDATA("../sounds/rain.ogg")).absolutePath();
+
+        {
+            Backend backend(statePath, soundsDir, false);
+            backend.setFocusNotifyEnabled(false);
+            backend.setFocusChimeEnabled(true);
+            backend.setFocusLongBreakInterval(2);
+            backend.setFocusWorkMinutes(30);
+            backend.setFocusBreakMinutes(5);
+            backend.setFocusLongBreakMinutes(15);
+
+            backend.startFocusSession();
+            QVERIFY(backend.focusActive());
+            QCOMPARE(backend.focusStage(), QString("work"));
+            QCOMPARE(backend.focusCycle(), 1);
+            QCOMPARE(backend.focusRemainingSeconds(), 30 * 60);
+            QCOMPARE(backend.currentPreset(), QString("Deep Focus"));
+
+            backend.advanceFocusStage();
+            QCOMPARE(backend.focusStage(), QString("break"));
+            QCOMPARE(backend.focusRemainingSeconds(), 5 * 60);
+            QCOMPARE(backend.currentPreset(), QString("Sleep"));
+            QVERIFY(backend.mixer()->isChimeActive());
+
+            std::vector<float> buf(2048 * 2, 0.0f);
+            QVERIFY(backend.mixer()->renderFrames(buf.data(), 2048));
+            float chimePeak = 0.0f;
+            for (float s : buf) {
+                QVERIFY(std::isfinite(s));
+                chimePeak = std::max(chimePeak, std::abs(s));
+            }
+            QVERIFY(chimePeak > 0.01f);
+
+            backend.advanceFocusStage();
+            QCOMPARE(backend.focusStage(), QString("work"));
+            QCOMPARE(backend.focusCycle(), 2);
+
+            backend.advanceFocusStage();
+            QCOMPARE(backend.focusStage(), QString("long_break"));
+            QCOMPARE(backend.focusRemainingSeconds(), 15 * 60);
+
+            // CLI IPC focus commands.
+            const QString sockName = dir.filePath("focus.sock");
+            CliServer server(&backend, sockName);
+            QVERIFY(server.isListening());
+            QLocalSocket client;
+            client.connectToServer(sockName);
+            QTRY_COMPARE(client.state(), QLocalSocket::ConnectedState);
+            client.write("focus:stop\n");
+            client.flush();
+            QTRY_VERIFY(client.bytesAvailable() > 0);
+            const QJsonObject reply = QJsonDocument::fromJson(client.readAll()).object();
+            QVERIFY(!reply["focusActive"].toBool());
+            QCOMPARE(reply["focusStage"].toString(), QString("idle"));
+
+            backend.saveStateNow();
+        }
+
+        Backend restored(statePath, soundsDir, false);
+        QCOMPARE(restored.focusWorkMinutes(), 30);
+        QCOMPARE(restored.focusLongBreakInterval(), 2);
+        QVERIFY(!restored.focusNotifyEnabled());
+    }
+
+    void gentleSleepFadeSleepModeAndWakeMe() {
+        QTemporaryDir dir;
+        const QString statePath = dir.filePath("state.json");
+        const QString soundsDir = QFileInfo(QFINDTESTDATA("../sounds/rain.ogg")).absolutePath();
+
+        {
+            Backend backend(statePath, soundsDir, false);
+            backend.setSleepGentleFadeMinutes(30);
+            backend.startSleepTimer(60);
+            QCOMPARE(backend.mixer()->sleepFadeTarget(), 1.0f);
+
+            // Midway through final 30-minute gentle fade window -> ~50% gain.
+            backend.m_sleepRemainingSeconds = 15 * 60;
+            backend.updateSleepFade();
+            QVERIFY(std::abs(backend.mixer()->sleepFadeTarget() - 0.5f) < 0.02f);
+
+            backend.cancelSleepTimer();
+            QCOMPARE(backend.mixer()->sleepFadeTarget(), 1.0f);
+
+            backend.setSleepMode(true);
+            QVERIFY(backend.sleepMode());
+            backend.setSleepMode(false);
+
+            backend.setWakeEnabled(true);
+            backend.setWakeTime(6, 45);
+            backend.stopAll();
+            QVERIFY(!backend.playing());
+            backend.triggerWakeAlarm();
+            QVERIFY(backend.playing());
+            QCOMPARE(backend.mixer()->sleepFadeTarget(), 1.0f);
+            backend.saveStateNow();
+        }
+
+        Backend restored(statePath, soundsDir, false);
+        QCOMPARE(restored.sleepGentleFadeMinutes(), 30);
+        QVERIFY(restored.wakeEnabled());
+        QCOMPARE(restored.wakeHour(), 6);
+        QCOMPARE(restored.wakeMinute(), 45);
     }
 };
 

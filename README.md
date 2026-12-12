@@ -10,9 +10,9 @@ A calm, lightweight ambient sound mixer built for [Omarchy](https://omarchy.org/
 - **Custom float PCM mixer** over a single PipeWire/ALSA stream (`QAudioSink` + `libsndfile`) with sample-accurate gapless looping and smooth click-free fade in/out. The audio sink is opened lazily and closed when paused for 0% idle CPU.
 - **Live Omarchy theming**: follows `~/.local/state/omarchy/current/theme/colors.toml` (light and dark palettes, readable accent foregrounds) and Hyprland's `decoration:rounding` via its event socket, with no restart.
 - **Live Omarchy language**: follows `~/.config/omarchy/language` with English (`en`), Danish (`da`), and Arabic (`ar`, full RTL mirroring).
-- **Sleep timer**: 15 / 30 / 45 / 60 minute presets with a smooth 5-second fade-out.
+- **Sleep & focus**: sleep timer (15–60 min + custom minutes) with optional **Gentle fade** (30–60 min gradual attenuation), dark **Sleep mode** (`N`) with optional **Wake me** fade-in alarm, configurable **Focus sessions** (`O` / `--focus start|stop|status`) with preset switching, chime, and desktop notifications, and a **Breathing guide** (`B`) for 4-7-8 and Box breathing.
 - **MPRIS2 integration**: exposes `org.mpris.MediaPlayer2.backdrop` so media keys and the Omarchy bar can pause/resume and display the active mix.
-- **CLI control**: `backdrop --toggle`, `--play`, `--pause`, `--stop`, `--preset NAME`, `--random`, `--import STR`, `--timer MIN`, `--volume VAL`, `--mini`, `--raise`, `--quit`, `--status [--json]`, `--version`.
+- **CLI control**: `backdrop --toggle`, `--play`, `--pause`, `--stop`, `--preset NAME`, `--random`, `--import STR`, `--timer MIN`, `--focus start|stop|status`, `--volume VAL`, `--mini`, `--raise`, `--quit`, `--status [--json]`, `--version`.
 - **Look and feel**: subtle per-sound accent animations (scaled by volume, paused when hidden/paused or when **Reduce motion** is enabled), compact **Mini mode** (`M` / `--mini`), favorite pinned presets, recent mixes, and ~1 second smooth preset crossfades.
 - **Living sound**: optional **Drift mode** (gently wanders active volumes within ±10%), optional **Random one-shots** (distant thunder, bird call, cricket burst with intensity & per-event toggles), **Surprise me** (`R` / `--random`), and clipboard mix sharing (`backdrop://...` export/import & `--import`).
 - **Audio controls**: collapsible per-tile **Pan** (`L`/`R`) and **Distance** (low-pass) controls, global **Warmth** tone filter in the master volume popover, and optional **MPRIS2 ducking** (smoothly lowers Backdrop while another media player plays over D-Bus).
@@ -35,6 +35,9 @@ A calm, lightweight ambient sound mixer built for [Omarchy](https://omarchy.org/
 | `A` | Add custom sound |
 | `X` | Stop and clear all active sounds |
 | `T` | Open or close sleep timer |
+| `O` | Open or close focus session |
+| `N` | Toggle dark Sleep mode |
+| `B` | Open or close breathing guide |
 | `?` | Show or hide shortcuts |
 | `Q` | Quit |
 
