@@ -56,6 +56,7 @@ void printHelp() {
         "  --pause         Pause playback on the running instance\n"
         "  --stop          Stop and silence all active sounds\n"
         "  --preset NAME   Apply a saved mix preset by name\n"
+        "  --timer MIN     Start sleep timer for MIN minutes (0 cancels)\n"
         "  --volume VAL    Set master volume (0-100, or +5 / -5)\n"
         "  --raise         Show and focus the running window\n"
         "  --quit          Quit the running instance\n"
@@ -97,6 +98,12 @@ std::optional<int> handleCliArguments(int argc, char *argv[], const QString &soc
                 return 1;
             }
             action = "preset:" + QString::fromLocal8Bit(argv[++i]);
+        } else if (arg == "--timer") {
+            if (i + 1 >= argc) {
+                std::fprintf(stderr, "backdrop: --timer requires minutes (0 to cancel)\n");
+                return 1;
+            }
+            action = "timer:" + QString::fromLocal8Bit(argv[++i]);
         } else if (arg == "--volume") {
             if (i + 1 >= argc) {
                 std::fprintf(stderr, "backdrop: --volume requires a value (e.g. 80, +5, -5)\n");
@@ -170,7 +177,16 @@ void CliServer::handleConnection() {
                 m_backend->stopAll();
             else if (cmd.startsWith("preset:"))
                 m_backend->applyPreset(QString::fromUtf8(cmd.mid(7)));
-            else if (cmd.startsWith("volume:")) {
+            else if (cmd.startsWith("timer:")) {
+                bool ok = false;
+                const int mins = QString::fromUtf8(cmd.mid(6)).trimmed().toInt(&ok);
+                if (ok) {
+                    if (mins <= 0)
+                        m_backend->cancelSleepTimer();
+                    else
+                        m_backend->startSleepTimer(mins);
+                }
+            } else if (cmd.startsWith("volume:")) {
                 const QString arg = QString::fromUtf8(cmd.mid(7)).trimmed();
                 bool ok = false;
                 if (arg.startsWith('+') || arg.startsWith('-')) {

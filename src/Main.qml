@@ -20,7 +20,7 @@ ApplicationWindow {
     Material.foreground: theme.foreground
 
     readonly property bool rightToLeft: Qt.application.layoutDirection === Qt.RightToLeft
-    readonly property bool textInputFocused: presetNameField.activeFocus
+    readonly property bool textInputFocused: presetNameField.activeFocus || customMinutesSpin.activeFocus
     readonly property color hoverSurface: theme.light
         ? Qt.rgba(0, 0, 0, 0.055)
         : Qt.rgba(1, 1, 1, 0.065)
@@ -896,12 +896,12 @@ ApplicationWindow {
             }
 
             GridLayout {
-                columns: 2
+                columns: 3
                 columnSpacing: 8
                 rowSpacing: 8
 
                 Repeater {
-                    model: [15, 30, 45, 60]
+                    model: [15, 25, 30, 45, 50, 60]
                     delegate: Button {
                         required property int modelData
                         objectName: "timerPreset_" + modelData
@@ -913,6 +913,47 @@ ApplicationWindow {
                             backend.startSleepTimer(modelData)
                             sleepPopup.close()
                         }
+                    }
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 1
+                color: win.hairline
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+
+                SpinBox {
+                    id: customMinutesSpin
+                    objectName: "customMinutesSpin"
+                    from: 1
+                    to: 480
+                    value: 20
+                    editable: true
+                    Layout.fillWidth: true
+                    Accessible.name: qsTr("Custom minutes")
+                }
+
+                Button {
+                    objectName: "startCustomTimerButton"
+                    text: qsTr("Start")
+                    highlighted: true
+                    Material.roundedScale: theme.radius
+                    focusPolicy: Qt.NoFocus
+                    onClicked: {
+                        backend.startSleepTimer(customMinutesSpin.value)
+                        sleepPopup.close()
+                    }
+                    contentItem: Label {
+                        text: parent.text
+                        font: parent.font
+                        color: theme.accentForeground
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
                     }
                 }
             }
