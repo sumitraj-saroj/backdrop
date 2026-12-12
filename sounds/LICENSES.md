@@ -15,6 +15,10 @@ White noise, pink noise, and brown noise are generated in real time by the audio
 | `cafe.ogg` | Cafe Chatter | stephan | Public Domain | https://soundbible.com/1664-Restaurant-Ambiance.html | 2026-12-13 |
 | `crickets.ogg` | Night Crickets | Lisa Redfern | Public Domain | https://soundbible.com/2083-Crickets-Chirping-At-Night.html | 2026-12-13 |
 | `river.ogg` | Flowing River | gluckose | CC0 1.0 | https://freesound.org/people/gluckose/sounds/333987/ | 2026-12-13 |
+| `train.ogg` | Train | Jidanni | CC0 1.0 | https://commons.wikimedia.org/wiki/File:Taiwan_railways_EP727_train_cars_sounds.ogg | 2026-12-13 |
+| `keyboard.ogg` | Keyboard Typing | russiandoll | Public Domain | https://commons.wikimedia.org/wiki/File:Laptop_keyboard.ogg | 2026-12-13 |
+| `rain_window.ogg` | Rain on Window | Karlunun | CC0 1.0 | https://commons.wikimedia.org/wiki/File:Killiney_Hill_Storm_Floris_20250804_1537.ogg | 2026-12-13 |
+| `shore_waves.ogg` | Shore Waves | earthcalling | Public Domain | https://commons.wikimedia.org/wiki/File:On_a_pebble_beach.ogg | 2026-12-13 |
 
 ## One-Shot Layer Samples (`sounds/oneshots/`)
 
