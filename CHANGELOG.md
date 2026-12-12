@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.3.0 — In Progress
+
+### Phase 0 Fixes
+- Replaced `softClip` threshold discontinuity with a continuous soft knee at `0.8` and added continuity tests.
+- Added a ~200 ms equal-power loop crossfade at the wrap point during decoding and added wrap-point continuity tests.
+- Re-encoded `rain.ogg`, `ocean.ogg`, and `thunderstorm.ogg` from 192 kHz to 44.1 kHz stereo Vorbis and updated `sounds/LICENSES.md` after re-verifying all 9 sources (all CC0 1.0 or Public Domain).
+- Fixed `ensureSinkStarted()` to reset the previous `QAudioSink` before replacing `MixerDevice`.
+- Moved audio file decoding to a background worker thread and added a subtle tile loading indicator.
+- Added `install.sh` (`--system`, `--uninstall`, `--purge`, icon/desktop cache refresh, Omarchy bar plugin install, interactive `pacman` dependency check).
+- Added AppStream metadata (`share/io.omarchy.backdrop.metainfo.xml`), fixed `.desktop` categories and added localized keywords, added `THIRD_PARTY_NOTICES.md`, documented minimum Qt 6.10 requirement, and simplified CI dependencies.
+
 ## v0.2.0 — 2026-12-12
 
 - Redesigned UI into a calm, responsive 4×3 icon-tile grid with uniform Tabler outline SVGs, circular active halos, and a centered bottom transport bar.
