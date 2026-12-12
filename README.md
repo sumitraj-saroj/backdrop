@@ -41,17 +41,22 @@ Dependencies on Arch / Omarchy (all pre-installed on Omarchy):
 # Run offscreen tests
 ./bin/test
 
-# Install per-user to ~/.local (adds Backdrop to the Omarchy app launcher)
-cmake --install build --prefix ~/.local
+# Install per-user to ~/.local (adds Backdrop to the launcher and installs the Omarchy bar plugin if Omarchy is present)
+./install.sh
+
+# Or install system-wide to /usr/local
+./install.sh --system
 ```
 
 ### Uninstall
 
 ```bash
-xargs rm -f < build/install_manifest.txt
-```
+# Remove Backdrop and the Omarchy bar plugin (pass --system for a system-wide install)
+./install.sh --uninstall
 
-Your saved mix in `~/.config/backdrop/state.json` is left untouched. Remove `~/.config/backdrop/` to delete it as well.
+# Remove Backdrop and delete saved state (~/.config/backdrop) and custom sounds (~/.local/share/backdrop)
+./install.sh --purge
+```
 
 ### Run from Source
 
