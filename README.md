@@ -6,7 +6,7 @@ A calm, lightweight ambient sound mixer built for [Omarchy](https://omarchy.org/
 
 ## Features
 
-- **12 ambient sounds** grouped into **Nature** (Rain, Thunderstorm, Wind, Ocean Waves, Forest Birds, Campfire, Cafe Chatter, Night Crickets, Flowing River) and **Noise** (real-time White, Pink, and Brown noise).
+- **16 ambient sounds** grouped into **Nature** (Rain, Thunderstorm, Wind, Ocean Waves, Forest Birds, Campfire, Cafe Chatter, Night Crickets, Flowing River, Train, Keyboard Typing, Rain on Window, Shore Waves) and **Noise** (real-time White, Pink, and Brown noise), plus custom user audio files.
 - **Custom float PCM mixer** over a single PipeWire/ALSA stream (`QAudioSink` + `libsndfile`) with sample-accurate gapless looping and smooth click-free fade in/out. The audio sink is opened lazily and closed when paused for 0% idle CPU.
 - **Live Omarchy theming**: follows `~/.local/state/omarchy/current/theme/colors.toml` (light and dark palettes, readable accent foregrounds) and Hyprland's `decoration:rounding` via its event socket, with no restart.
 - **Live Omarchy language**: follows `~/.config/omarchy/language` with English (`en`), Danish (`da`), and Arabic (`ar`, full RTL mirroring).
@@ -15,6 +15,7 @@ A calm, lightweight ambient sound mixer built for [Omarchy](https://omarchy.org/
 - **CLI control**: `backdrop --toggle`, `--play`, `--pause`, `--stop`, `--preset NAME`, `--random`, `--import STR`, `--timer MIN`, `--volume VAL`, `--mini`, `--raise`, `--quit`, `--status [--json]`, `--version`.
 - **Look and feel**: subtle per-sound accent animations (scaled by volume, paused when hidden/paused or when **Reduce motion** is enabled), compact **Mini mode** (`M` / `--mini`), favorite pinned presets, recent mixes, and ~1 second smooth preset crossfades.
 - **Living sound**: optional **Drift mode** (gently wanders active volumes within ±10%), optional **Random one-shots** (distant thunder, bird call, cricket burst with intensity & per-event toggles), **Surprise me** (`R` / `--random`), and clipboard mix sharing (`backdrop://...` export/import & `--import`).
+- **Audio controls**: collapsible per-tile **Pan** (`L`/`R`) and **Distance** (low-pass) controls, global **Warmth** tone filter in the master volume popover, and optional **MPRIS2 ducking** (smoothly lowers Backdrop while another media player plays over D-Bus).
 - **State persistence**: atomically saves your mix, volumes, autoplay preference, and window size to `$XDG_CONFIG_HOME/backdrop/state.json`. Restores paused by default unless Autoplay is enabled.
 
 ## Keyboard Shortcuts

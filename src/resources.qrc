@@ -15,6 +15,10 @@
         <file alias="icons/cafe.svg">icons/cafe.svg</file>
         <file alias="icons/crickets.svg">icons/crickets.svg</file>
         <file alias="icons/river.svg">icons/river.svg</file>
+        <file alias="icons/train.svg">icons/train.svg</file>
+        <file alias="icons/keyboard.svg">icons/keyboard.svg</file>
+        <file alias="icons/rain_window.svg">icons/rain_window.svg</file>
+        <file alias="icons/shore_waves.svg">icons/shore_waves.svg</file>
         <file alias="icons/white_noise.svg">icons/white_noise.svg</file>
         <file alias="icons/pink_noise.svg">icons/pink_noise.svg</file>
         <file alias="icons/brown_noise.svg">icons/brown_noise.svg</file>

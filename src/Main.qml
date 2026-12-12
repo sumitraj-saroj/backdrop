@@ -548,9 +548,12 @@ ApplicationWindow {
                     required property bool custom
                     required property string iconKey
                     required property bool loading
+                    required property real pan
+                    required property real distance
 
+                    property bool detailsOpen: false
                     readonly property bool selected: soundGrid.currentIndex === index
-                    readonly property bool hovered: tileMouse.containsMouse || tileSlider.hovered || tileSlider.pressed
+                    readonly property bool hovered: tileMouse.containsMouse || tileSlider.hovered || tileSlider.pressed || tuneMouse.containsMouse || panSlider.hovered || panSlider.pressed || distSlider.hovered || distSlider.pressed
 
                     width: soundGrid.cellWidth
                     height: soundGrid.cellHeight
@@ -574,6 +577,7 @@ ApplicationWindow {
                         MouseArea {
                             id: tileMouse
                             objectName: "soundToggle_" + soundTile.soundId
+                            enabled: !soundTile.detailsOpen
                             anchors.top: parent.top
                             anchors.left: parent.left
                             anchors.right: parent.right
@@ -608,6 +612,46 @@ ApplicationWindow {
                             font.pixelSize: 14
                             Accessible.name: qsTr("Remove custom sound")
                             onClicked: backend.removeCustomSound(soundTile.soundId)
+                        }
+
+                        // Expandable per-sound Pan & Distance drawer toggle.
+                        Item {
+                            id: tuneButton
+                            objectName: "tuneButton_" + soundTile.soundId
+                            visible: soundTile.hovered || soundTile.selected || soundTile.detailsOpen || Math.abs(soundTile.pan) > 0.05 || soundTile.distance > 0.05
+                            anchors.top: parent.top
+                            anchors.left: parent.left
+                            anchors.topMargin: 7
+                            anchors.leftMargin: soundTile.custom ? 34 : 7
+                            width: 24
+                            height: 24
+                            Accessible.role: Accessible.Button
+                            Accessible.name: qsTr("Sound spatial controls")
+
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: 12
+                                color: soundTile.detailsOpen
+                                    ? win.activeHaloInner
+                                    : (tuneMouse.containsMouse ? win.tileHoverSurface : "transparent")
+                            }
+
+                            TintedIcon {
+                                anchors.centerIn: parent
+                                source: "qrc:/icons/dots.svg"
+                                iconSize: 14
+                                color: (soundTile.detailsOpen || Math.abs(soundTile.pan) > 0.05 || soundTile.distance > 0.05)
+                                    ? theme.accent
+                                    : win.mutedText
+                            }
+
+                            MouseArea {
+                                id: tuneMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: soundTile.detailsOpen = !soundTile.detailsOpen
+                            }
                         }
 
                         // Subtle loading indicator while decoding an audio file off-thread.
@@ -648,6 +692,7 @@ ApplicationWindow {
                         // Acoustic dual-ring halo scaled subtly by the channel's live volume.
                         Item {
                             id: iconStage
+                            visible: !soundTile.detailsOpen
                             anchors.horizontalCenter: parent.horizontalCenter
                             anchors.top: parent.top
                             anchors.topMargin: 18
@@ -698,6 +743,7 @@ ApplicationWindow {
                         // Sound label.
                         Label {
                             id: tileLabel
+                            visible: !soundTile.detailsOpen
                             anchors.top: iconStage.bottom
                             anchors.topMargin: 8
                             anchors.left: parent.left
@@ -710,6 +756,115 @@ ApplicationWindow {
                             font.pixelSize: 16
                             font.weight: soundTile.active ? Font.Medium : Font.Normal
                             color: soundTile.active ? theme.foreground : win.mutedText
+                        }
+
+                        // Expandable per-sound Pan and Distance controls (hidden by default).
+                        ColumnLayout {
+                            id: toneDrawer
+                            objectName: "toneDrawer_" + soundTile.soundId
+                            visible: soundTile.detailsOpen
+                            anchors.top: parent.top
+                            anchors.topMargin: 36
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.bottom: sliderArea.top
+                            anchors.leftMargin: 18
+                            anchors.rightMargin: 18
+                            anchors.bottomMargin: 4
+                            spacing: 6
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 6
+
+                                Label {
+                                    Layout.preferredWidth: 52
+                                    text: qsTr("Pan")
+                                    font.pixelSize: 11
+                                    color: win.mutedText
+                                }
+
+                                Slider {
+                                    id: panSlider
+                                    objectName: "panSlider_" + soundTile.soundId
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 22
+                                    from: -1.0
+                                    to: 1.0
+                                    stepSize: 0.05
+                                    value: soundTile.pan
+                                    focusPolicy: Qt.NoFocus
+                                    onMoved: backend.setSoundPan(soundTile.soundId, value)
+                                }
+
+                                Label {
+                                    Layout.preferredWidth: 38
+                                    horizontalAlignment: Text.AlignRight
+                                    font.pixelSize: 10
+                                    color: Math.abs(soundTile.pan) > 0.05 ? theme.accent : win.mutedText
+                                    text: Math.abs(soundTile.pan) < 0.05
+                                        ? qsTr("C")
+                                        : (soundTile.pan < 0 ? qsTr("L%1").arg(Math.round(-soundTile.pan * 100)) : qsTr("R%1").arg(Math.round(soundTile.pan * 100)))
+                                }
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 6
+
+                                Label {
+                                    Layout.preferredWidth: 52
+                                    text: qsTr("Distance")
+                                    font.pixelSize: 11
+                                    color: win.mutedText
+                                }
+
+                                Slider {
+                                    id: distSlider
+                                    objectName: "distSlider_" + soundTile.soundId
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 22
+                                    from: 0.0
+                                    to: 1.0
+                                    stepSize: 0.05
+                                    value: soundTile.distance
+                                    focusPolicy: Qt.NoFocus
+                                    onMoved: backend.setSoundDistance(soundTile.soundId, value)
+                                }
+
+                                Label {
+                                    Layout.preferredWidth: 38
+                                    horizontalAlignment: Text.AlignRight
+                                    font.pixelSize: 10
+                                    color: soundTile.distance > 0.05 ? theme.accent : win.mutedText
+                                    text: win.formatPercent(soundTile.distance)
+                                }
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+
+                                Label {
+                                    Layout.fillWidth: true
+                                    elide: Text.ElideRight
+                                    text: soundTile.name
+                                    font.pixelSize: 11
+                                    font.weight: Font.Medium
+                                    color: win.mutedText
+                                }
+
+                                ToolButton {
+                                    visible: Math.abs(soundTile.pan) > 0.01 || soundTile.distance > 0.01
+                                    padding: 2
+                                    focusPolicy: Qt.NoFocus
+                                    text: qsTr("Reset")
+                                    font.pixelSize: 10
+                                    onClicked: {
+                                        backend.setSoundPan(soundTile.soundId, 0.0)
+                                        backend.setSoundDistance(soundTile.soundId, 0.0)
+                                    }
+                                }
+                            }
                         }
 
                         // Inline error indicator if a sound file failed to load.
@@ -1665,6 +1820,13 @@ ApplicationWindow {
                 onToggled: function(value) { backend.setDriftMode(value) }
             }
 
+            MenuToggleRow {
+                objectName: "duckingSwitch"
+                labelText: qsTr("Duck when media plays")
+                checked: backend.duckingEnabled
+                onToggled: function(value) { backend.setDuckingEnabled(value) }
+            }
+
             MenuActionRow {
                 objectName: "oneShotsMenuRow"
                 labelText: qsTr("Random one-shots")
@@ -1755,13 +1917,13 @@ ApplicationWindow {
         }
     }
 
-    // Master volume popover (also accessible on narrow windows).
+    // Master volume and global Warmth popover (also accessible on narrow windows).
     Popup {
         id: volumePopup
         objectName: "volumePopup"
         x: Math.round((win.width - width) / 2)
         y: win.height - height - 82
-        width: 268
+        width: 284
         modal: false
         focus: true
         padding: 14
@@ -1772,37 +1934,76 @@ ApplicationWindow {
             radius: Math.min(12, win.cardRadius)
         }
 
-        RowLayout {
+        ColumnLayout {
             width: parent.width
             spacing: 10
             LayoutMirroring.enabled: win.rightToLeft
             LayoutMirroring.childrenInherit: true
 
-            Label {
-                text: qsTr("Master")
-                font.pixelSize: 13
-                font.weight: Font.Medium
-            }
-
-            Slider {
-                id: masterSlider
-                objectName: "masterSlider"
+            RowLayout {
                 Layout.fillWidth: true
-                from: 0.0
-                to: 1.0
-                stepSize: 0.01
-                value: backend.masterVolume
-                focusPolicy: Qt.NoFocus
-                Accessible.name: qsTr("Master volume")
-                onMoved: backend.setMasterVolume(value)
+                spacing: 10
+
+                Label {
+                    Layout.preferredWidth: 54
+                    text: qsTr("Master")
+                    font.pixelSize: 13
+                    font.weight: Font.Medium
+                }
+
+                Slider {
+                    id: masterSlider
+                    objectName: "masterSlider"
+                    Layout.fillWidth: true
+                    from: 0.0
+                    to: 1.0
+                    stepSize: 0.01
+                    value: backend.masterVolume
+                    focusPolicy: Qt.NoFocus
+                    Accessible.name: qsTr("Master volume")
+                    onMoved: backend.setMasterVolume(value)
+                }
+
+                Label {
+                    Layout.preferredWidth: 38
+                    horizontalAlignment: Text.AlignRight
+                    font.pixelSize: 12
+                    color: win.mutedText
+                    text: win.formatPercent(backend.masterVolume)
+                }
             }
 
-            Label {
-                Layout.preferredWidth: 38
-                horizontalAlignment: Text.AlignRight
-                font.pixelSize: 12
-                color: win.mutedText
-                text: win.formatPercent(backend.masterVolume)
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 10
+
+                Label {
+                    Layout.preferredWidth: 54
+                    text: qsTr("Warmth")
+                    font.pixelSize: 13
+                    font.weight: Font.Medium
+                }
+
+                Slider {
+                    id: warmthSlider
+                    objectName: "warmthSlider"
+                    Layout.fillWidth: true
+                    from: 0.0
+                    to: 1.0
+                    stepSize: 0.05
+                    value: backend.warmth
+                    focusPolicy: Qt.NoFocus
+                    Accessible.name: qsTr("Warmth")
+                    onMoved: backend.setWarmth(value)
+                }
+
+                Label {
+                    Layout.preferredWidth: 38
+                    horizontalAlignment: Text.AlignRight
+                    font.pixelSize: 12
+                    color: win.mutedText
+                    text: win.formatPercent(backend.warmth)
+                }
             }
         }
     }

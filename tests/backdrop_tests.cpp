@@ -181,7 +181,7 @@ private slots:
 
         {
             Backend backend(statePath, soundsDir, false);
-            QCOMPARE(backend.sounds()->rowCount(), 12);
+            QCOMPARE(backend.sounds()->rowCount(), 16);
             QVERIFY(!backend.playing());
             QCOMPARE(backend.activeCount(), 0);
 
@@ -497,11 +497,11 @@ private slots:
         QString addedId;
         {
             Backend backend(statePath, soundsDir, false);
-            QCOMPARE(backend.sounds()->rowCount(), 12);
+            QCOMPARE(backend.sounds()->rowCount(), 16);
             QVERIFY(!backend.addCustomSound("/nonexistent/audio.ogg"));
             QVERIFY(backend.addCustomSound(sampleOgg));
-            QCOMPARE(backend.sounds()->rowCount(), 13);
-            addedId = backend.sounds()->data(backend.sounds()->index(12, 0), SoundModel::IdRole).toString();
+            QCOMPARE(backend.sounds()->rowCount(), 17);
+            addedId = backend.sounds()->data(backend.sounds()->index(16, 0), SoundModel::IdRole).toString();
             QVERIFY(addedId.startsWith("custom_"));
             // Custom sound displays its human name (not raw custom_<hex> ID) in summary & JSON.
             QCOMPARE(backend.activeSummary(), QString("rain"));
@@ -513,9 +513,9 @@ private slots:
 
         // Custom sound reloads on next launch and can be cleanly removed.
         Backend restored(statePath, soundsDir, false);
-        QCOMPARE(restored.sounds()->rowCount(), 13);
+        QCOMPARE(restored.sounds()->rowCount(), 17);
         restored.removeCustomSound(addedId);
-        QCOMPARE(restored.sounds()->rowCount(), 12);
+        QCOMPARE(restored.sounds()->rowCount(), 16);
     }
 
     void themeFallsBack() {
@@ -1004,6 +1004,117 @@ private slots:
         const QJsonObject reply = QJsonDocument::fromJson(client.readAll()).object();
         QCOMPARE(reply["activeCount"].toInt(), 1);
         QCOMPARE(reply["activeSounds"].toArray().first().toObject()["id"].toString(), QString("cafe"));
+    }
+
+    void panDistanceWarmthAndNewSounds() {
+        // Constant-power panning isolates L/R channels.
+        {
+            AudioMixer mixer(false);
+            mixer.registerChannel("white", {}, AudioMixer::NoiseKind::White);
+            mixer.setMasterVolume(0.8f);
+            mixer.setChannelState("white", true, 0.7f, 0);
+            mixer.setChannelTone("white", -1.0f, 0.0f);
+            mixer.setPlaying(true, 10);
+
+            std::vector<float> buf(4096 * 2, 0.0f);
+            mixer.renderFrames(buf.data(), 4096);
+            double sumL = 0.0, sumR = 0.0;
+            for (size_t i = 0; i < 4096; ++i) {
+                sumL += std::abs(buf[i * 2]);
+                sumR += std::abs(buf[i * 2 + 1]);
+            }
+            QVERIFY(sumL > 10.0);
+            QCOMPARE(sumR, 0.0);
+
+            mixer.setChannelTone("white", 1.0f, 0.0f);
+            mixer.renderFrames(buf.data(), 4096);
+            sumL = 0.0;
+            sumR = 0.0;
+            for (size_t i = 0; i < 4096; ++i) {
+                sumL += std::abs(buf[i * 2]);
+                sumR += std::abs(buf[i * 2 + 1]);
+            }
+            QCOMPARE(sumL, 0.0);
+            QVERIFY(sumR > 10.0);
+        }
+
+        // Distance and global warmth attenuate high-frequency slope energy.
+        auto hfEnergy = [](float distance, float warmth) {
+            AudioMixer mixer(false);
+            mixer.registerChannel("white", {}, AudioMixer::NoiseKind::White);
+            mixer.setMasterVolume(0.8f);
+            mixer.setChannelState("white", true, 0.7f, 0);
+            mixer.setChannelTone("white", 0.0f, distance);
+            mixer.setWarmth(warmth);
+            mixer.setPlaying(true, 10);
+
+            std::vector<float> warmup(2048 * 2);
+            mixer.renderFrames(warmup.data(), 2048);
+            std::vector<float> buf(4096 * 2);
+            mixer.renderFrames(buf.data(), 4096);
+            double diff = 0.0;
+            for (size_t i = 1; i < 4096; ++i)
+                diff += std::abs(buf[i * 2] - buf[(i - 1) * 2]);
+            return diff;
+        };
+        const double bright = hfEnergy(0.0f, 0.0f);
+        const double farAway = hfEnergy(1.0f, 0.0f);
+        const double warm = hfEnergy(0.0f, 1.0f);
+        QVERIFY(farAway < bright * 0.4);
+        QVERIFY(warm < bright * 0.5);
+
+        // Backend persists pan, distance, warmth, and loads new Phase 3 audio files cleanly.
+        QTemporaryDir dir;
+        const QString statePath = dir.filePath("state.json");
+        const QString soundsDir = QFileInfo(QFINDTESTDATA("../sounds/rain.ogg")).absolutePath();
+        {
+            Backend backend(statePath, soundsDir, false);
+            backend.setSoundPan("train", -0.6);
+            backend.setSoundDistance("train", 0.45);
+            backend.setWarmth(0.35);
+            for (const char *id : {"train", "keyboard", "rain_window", "shore_waves"}) {
+                backend.toggleSound(id);
+                QTRY_VERIFY_WITH_TIMEOUT(backend.mixer()->isChannelLoaded(id), 5000);
+                QVERIFY(backend.mixer()->channelError(id).isEmpty());
+            }
+            backend.saveStateNow();
+        }
+        Backend restored(statePath, soundsDir, false);
+        QCOMPARE(restored.warmth(), 0.35);
+        QCOMPARE(restored.mixer()->channelPan("train"), -0.6f);
+        QCOMPARE(restored.mixer()->channelDistance("train"), 0.45f);
+    }
+
+    void mprisDuckingStateAndMixerGain() {
+        QTemporaryDir dir;
+        const QString soundsDir = QFileInfo(QFINDTESTDATA("../sounds/rain.ogg")).absolutePath();
+        Backend backend(dir.filePath("state.json"), soundsDir, false);
+
+        QVERIFY(!backend.duckingEnabled());
+        QVERIFY(!backend.duckingActive());
+        QCOMPARE(backend.mixer()->duckingTarget(), 1.0f);
+
+        backend.setDuckingEnabled(true);
+        QVERIFY(backend.duckingEnabled());
+
+        backend.duckMonitor()->handlePlayerStatus(":1.99", "Playing");
+        QVERIFY(backend.duckingActive());
+        QCOMPARE(backend.mixer()->duckingTarget(), 0.35f);
+
+        backend.duckMonitor()->handlePlayerStatus(":1.99", "Paused");
+        QVERIFY(!backend.duckingActive());
+        QCOMPARE(backend.mixer()->duckingTarget(), 1.0f);
+
+        backend.duckMonitor()->handlePlayerStatus(":1.100", "Playing");
+        QVERIFY(backend.duckingActive());
+        backend.duckMonitor()->handleOwnerVanished(":1.100");
+        QVERIFY(!backend.duckingActive());
+
+        backend.duckMonitor()->handlePlayerStatus(":1.101", "Playing");
+        QVERIFY(backend.duckingActive());
+        backend.setDuckingEnabled(false);
+        QVERIFY(!backend.duckingActive());
+        QCOMPARE(backend.mixer()->duckingTarget(), 1.0f);
     }
 };
 

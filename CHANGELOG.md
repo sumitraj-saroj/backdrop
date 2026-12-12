@@ -2,6 +2,12 @@
 
 ## v0.3.0 — In Progress
 
+### Phase 3: Audio Controls
+- Added collapsible per-tile **Pan** (`-1..1` constant-power stereo panning) and **Distance** (`0..1` low-pass filter) controls, hidden by default.
+- Added global **Warmth** high-frequency roll-off control in the Master volume popover.
+- Added optional **Duck when media plays** (event-driven MPRIS2 D-Bus monitor that smoothly ducks Backdrop while another media player plays).
+- Added 4 new CC0 / Public Domain sounds (`Train`, `Keyboard Typing`, `Rain on Window`, `Shore Waves`) with matching Tabler outline icons and ambient tile animations.
+
 ### Phase 2: Living Sound
 - Added **Drift mode** to slowly and smoothly vary active channel volumes within ±10% of their set level while playing.
 - Added **Random one-shots** (`sounds/oneshots/`: distant thunder, bird call, cricket burst — all Public Domain) with randomized timing, volume, stereo pan, intensity slider, and per-event toggles.

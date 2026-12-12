@@ -60,7 +60,7 @@ Item {
             ctx.clip()
 
             const key = root.soundKey
-            if (key === "rain" || key === "thunderstorm") {
+            if (key === "rain" || key === "thunderstorm" || key === "rain_window") {
                 if (key === "thunderstorm") {
                     const flash = Math.pow(Math.max(0, Math.sin(p * 1.15)), 16)
                     if (flash > 0.02) {
@@ -93,7 +93,7 @@ Item {
                     ctx.arc(x, y, rad, 0, Math.PI * 2)
                     ctx.fill()
                 }
-            } else if (key === "ocean" || key === "river") {
+            } else if (key === "ocean" || key === "river" || key === "shore_waves") {
                 ctx.lineWidth = 1.8
                 ctx.lineCap = "round"
                 for (let layer = 0; layer < 3; ++layer) {
@@ -165,6 +165,30 @@ Item {
                         else
                             ctx.lineTo(x, yStart - dy)
                     }
+                    ctx.stroke()
+                }
+            } else if (key === "train") {
+                ctx.lineWidth = 1.6
+                ctx.lineCap = "round"
+                for (let i = 0; i < 4; ++i) {
+                    const t = (p * (0.9 + 0.4 * vol) + i * 0.25) % 1.0
+                    const x0 = w - t * (w + 24)
+                    const y0 = 26 + (i % 2) * 38
+                    ctx.strokeStyle = rgba(0.38 * Math.sin(t * Math.PI))
+                    ctx.beginPath()
+                    ctx.moveTo(x0, y0)
+                    ctx.lineTo(x0 + 18, y0)
+                    ctx.stroke()
+                }
+            } else if (key === "keyboard") {
+                for (let i = 0; i < 4; ++i) {
+                    const t = (p * (0.8 + 0.4 * vol) + i * 0.29) % 1.0
+                    const kx = 22 + ((i * 19) % (w - 44))
+                    const ky = 28 + ((i * 17) % (h - 56))
+                    ctx.strokeStyle = rgba(0.42 * (1.0 - t))
+                    ctx.lineWidth = 1.4
+                    ctx.beginPath()
+                    ctx.arc(kx, ky, 4 + t * 10, 0, Math.PI * 2)
                     ctx.stroke()
                 }
             } else {
