@@ -44,6 +44,8 @@ public:
     // Returns true if audio is still active or fading out.
     bool renderFrames(float *out, int frames);
 
+    static float softClip(float x);
+
 signals:
     void audioError(const QString &message);
     void channelErrorChanged(const QString &id, const QString &message);

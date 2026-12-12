@@ -68,13 +68,15 @@ float nextWhite(uint32_t &state) {
     return (static_cast<float>(x) / 2147483648.0f) - 1.0f;
 }
 
-float softClip(float x) {
-    if (x > 0.95f || x < -0.95f)
-        return std::tanh(x);
-    return x;
-}
-
 } // namespace
+
+float AudioMixer::softClip(float x) {
+    const float absX = std::abs(x);
+    if (absX <= 0.8f)
+        return x;
+    const float knee = 0.8f + 0.2f * std::tanh((absX - 0.8f) / 0.2f);
+    return x < 0.0f ? -knee : knee;
+}
 
 AudioMixer::AudioMixer(bool enableAudioOutput, QObject *parent)
     : QObject(parent), m_audioOutputEnabled(enableAudioOutput) {}

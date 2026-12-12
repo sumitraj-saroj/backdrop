@@ -274,6 +274,29 @@ private slots:
         QVERIFY(!mixer.renderFrames(buf.data(), 1024));
     }
 
+    void softClipIsContinuous() {
+        // Linear up to |x| <= 0.8.
+        for (float x : {-0.8f, -0.4f, 0.0f, 0.4f, 0.8f})
+            QCOMPARE(AudioMixer::softClip(x), x);
+
+        // Odd symmetry, monotonicity, and bounded output.
+        QVERIFY(AudioMixer::softClip(10.0f) > 0.99f && AudioMixer::softClip(10.0f) <= 1.0f);
+        QVERIFY(AudioMixer::softClip(-10.0f) < -0.99f && AudioMixer::softClip(-10.0f) >= -1.0f);
+
+        // Continuity across [-2.0, 2.0], including both +/-0.8 knees.
+        constexpr float step = 0.001f;
+        float prev = AudioMixer::softClip(-2.0f);
+        for (int i = -1999; i <= 2000; ++i) {
+            const float x = static_cast<float>(i) * step;
+            const float y = AudioMixer::softClip(x);
+            QVERIFY(std::isfinite(y));
+            QVERIFY(y >= prev);
+            QVERIFY(std::abs(y - prev) <= step + 1e-5f);
+            QVERIFY(std::abs(AudioMixer::softClip(-x) + y) < 1e-6f);
+            prev = y;
+        }
+    }
+
     void cliServerHandlesToggleAndStatus() {
         QTemporaryDir dir;
         const QString soundsDir = QFileInfo(QFINDTESTDATA("../sounds/rain.ogg")).absolutePath();
