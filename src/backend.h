@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "mixer.h"
+#include "mpris.h"
 #include "portalfilepicker.h"
 
 struct SoundItem {
@@ -19,6 +20,8 @@ struct SoundItem {
     bool active = false;
     bool loading = false;
     double volume = 0.6;
+    double pan = 0.0;
+    double distance = 0.0;
     QString error;
     bool custom = false;
     QString customName;
@@ -40,6 +43,8 @@ public:
         CustomRole,
         IconKeyRole,
         LoadingRole,
+        PanRole,
+        DistanceRole,
     };
 
     explicit SoundModel(QObject *parent = nullptr);
@@ -115,6 +120,9 @@ class Backend : public QObject {
     Q_PROPERTY(bool oneShotsEnabled READ oneShotsEnabled NOTIFY oneShotsChanged)
     Q_PROPERTY(double oneShotsIntensity READ oneShotsIntensity NOTIFY oneShotsChanged)
     Q_PROPERTY(QVariantMap oneShotEvents READ oneShotEvents NOTIFY oneShotsChanged)
+    Q_PROPERTY(double warmth READ warmth NOTIFY warmthChanged)
+    Q_PROPERTY(bool duckingEnabled READ duckingEnabled NOTIFY duckingChanged)
+    Q_PROPERTY(bool duckingActive READ duckingActive NOTIFY duckingChanged)
 
 public:
     explicit Backend(const QString &stateFile = {}, const QString &soundsDir = {},
@@ -144,7 +152,11 @@ public:
     bool oneShotsEnabled() const { return m_oneShotsEnabled; }
     double oneShotsIntensity() const { return m_oneShotsIntensity; }
     QVariantMap oneShotEvents() const;
+    double warmth() const { return m_warmth; }
+    bool duckingEnabled() const { return m_duckingEnabled; }
+    bool duckingActive() const { return m_duckMonitor.isDucking(); }
     AudioMixer *mixer() { return &m_mixer; }
+    MprisDuckMonitor *duckMonitor() { return &m_duckMonitor; }
 
     Q_INVOKABLE void togglePlayback();
     Q_INVOKABLE void play();
@@ -153,7 +165,11 @@ public:
     Q_INVOKABLE void toggleSound(const QString &id);
     Q_INVOKABLE void soloSound(const QString &id);
     Q_INVOKABLE void setSoundVolume(const QString &id, double volume);
+    Q_INVOKABLE void setSoundPan(const QString &id, double pan);
+    Q_INVOKABLE void setSoundDistance(const QString &id, double distance);
     Q_INVOKABLE void setMasterVolume(double volume);
+    Q_INVOKABLE void setWarmth(double warmth);
+    Q_INVOKABLE void setDuckingEnabled(bool enabled);
     Q_INVOKABLE void setAutoplay(bool enabled);
     Q_INVOKABLE void setKeepPlayingOnClose(bool enabled);
     Q_INVOKABLE void setActiveOnly(bool enabled);
@@ -208,6 +224,8 @@ signals:
     void miniModeChanged();
     void driftModeChanged();
     void oneShotsChanged();
+    void warmthChanged();
+    void duckingChanged();
 
 private:
     void loadState();
@@ -226,12 +244,15 @@ private:
     SoundModel m_model;
     SoundFilterModel m_filterModel;
     AudioMixer m_mixer;
+    MprisDuckMonitor m_duckMonitor;
     PortalFilePicker m_picker;
     QString m_stateFile;
     QString m_soundsDir;
     QString m_customSoundsDir;
     bool m_playing = false;
     double m_masterVolume = 0.8;
+    double m_warmth = 0.0;
+    bool m_duckingEnabled = false;
     bool m_autoplay = false;
     bool m_keepPlayingOnClose = false;
     bool m_reduceMotion = false;

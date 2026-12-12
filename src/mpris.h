@@ -1,7 +1,9 @@
 #pragma once
 
 #include <QDBusAbstractAdaptor>
+#include <QDBusContext>
 #include <QObject>
+#include <QSet>
 #include <QVariantMap>
 
 class Backend;
@@ -88,4 +90,37 @@ private:
 
     Backend *m_backend;
     bool m_registered = false;
+};
+
+// Watches other org.mpris.MediaPlayer2.* players on the session D-Bus
+// without polling so Backdrop can smoothly duck while another player plays.
+class MprisDuckMonitor : public QObject, protected QDBusContext {
+    Q_OBJECT
+
+public:
+    explicit MprisDuckMonitor(QObject *parent = nullptr);
+
+    void setEnabled(bool enabled);
+    bool isEnabled() const { return m_enabled; }
+    bool isDucking() const { return m_enabled && !m_playingOwners.isEmpty(); }
+
+    void handlePlayerStatus(const QString &owner, const QString &playbackStatus);
+    void handleOwnerVanished(const QString &owner);
+
+signals:
+    void duckingChanged(bool active);
+
+private slots:
+    void onPropertiesChanged(const QString &interfaceName, const QVariantMap &changed,
+                             const QStringList &invalidated);
+    void onNameOwnerChanged(const QString &service, const QString &oldOwner, const QString &newOwner);
+
+private:
+    void scanExistingPlayers();
+    void queryPlayerStatus(const QString &service);
+
+    bool m_enabled = false;
+    bool m_signalsConnected = false;
+    QSet<QString> m_playingOwners;
+    QString m_selfBusName;
 };
