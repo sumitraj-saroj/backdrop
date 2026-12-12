@@ -370,9 +370,9 @@ ApplicationWindow {
                 boundsBehavior: Flickable.StopAtBounds
                 ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
-                readonly property int columns: Math.max(2, Math.floor(width / 210))
+                readonly property int columns: Math.max(2, Math.floor(width / 250))
                 cellWidth: Math.floor(width / columns)
-                cellHeight: 182
+                cellHeight: 228
 
                 delegate: Item {
                     id: soundTile
@@ -466,10 +466,10 @@ ApplicationWindow {
                             id: iconHalo
                             anchors.horizontalCenter: parent.horizontalCenter
                             anchors.top: parent.top
-                            anchors.topMargin: 16
-                            width: 76
-                            height: 76
-                            radius: 38
+                            anchors.topMargin: 22
+                            width: 96
+                            height: 96
+                            radius: 48
                             color: soundTile.active ? win.activeHalo : "transparent"
 
                             Behavior on color { ColorAnimation { duration: 180 } }
@@ -477,7 +477,7 @@ ApplicationWindow {
                             TintedIcon {
                                 anchors.centerIn: parent
                                 source: "qrc:/icons/" + soundTile.iconKey + ".svg"
-                                iconSize: 42
+                                iconSize: 54
                                 color: soundTile.active ? theme.accent : theme.foreground
                                 opacity: soundTile.active ? 1.0 : 0.85
                             }
@@ -487,15 +487,15 @@ ApplicationWindow {
                         Label {
                             id: tileLabel
                             anchors.top: iconHalo.bottom
-                            anchors.topMargin: 12
+                            anchors.topMargin: 16
                             anchors.left: parent.left
                             anchors.right: parent.right
-                            anchors.leftMargin: 8
-                            anchors.rightMargin: 8
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 10
                             horizontalAlignment: Text.AlignHCenter
                             elide: Text.ElideRight
                             text: soundTile.name
-                            font.pixelSize: 15
+                            font.pixelSize: 17
                             font.weight: soundTile.active ? Font.Medium : Font.Normal
                             color: soundTile.active ? theme.foreground : win.mutedText
                         }
@@ -518,10 +518,10 @@ ApplicationWindow {
                             id: tileSlider
                             objectName: "soundSlider_" + soundTile.soundId
                             anchors.bottom: parent.bottom
-                            anchors.bottomMargin: 14
+                            anchors.bottomMargin: 18
                             anchors.horizontalCenter: parent.horizontalCenter
-                            width: Math.min(parent.width - 32, 168)
-                            height: 24
+                            width: Math.min(parent.width - 36, 204)
+                            height: 26
                             from: 0.0
                             to: 1.0
                             stepSize: 0.01
@@ -538,17 +538,17 @@ ApplicationWindow {
                             background: Rectangle {
                                 x: tileSlider.leftPadding
                                 y: tileSlider.topPadding + tileSlider.availableHeight / 2 - height / 2
-                                implicitWidth: 148
-                                implicitHeight: 5
+                                implicitWidth: 180
+                                implicitHeight: 6
                                 width: tileSlider.availableWidth
                                 height: implicitHeight
-                                radius: 2.5
+                                radius: 3
                                 color: win.inactiveTrack
 
                                 Rectangle {
                                     width: tileSlider.visualPosition * parent.width
                                     height: parent.height
-                                    radius: 2.5
+                                    radius: 3
                                     color: soundTile.active ? theme.accent : win.inactiveFill
                                 }
                             }
@@ -556,8 +556,8 @@ ApplicationWindow {
                             handle: Rectangle {
                                 x: tileSlider.leftPadding + tileSlider.visualPosition * (tileSlider.availableWidth - width)
                                 y: tileSlider.topPadding + tileSlider.availableHeight / 2 - height / 2
-                                implicitWidth: tileSlider.pressed || soundTile.hovered ? 14 : 10
-                                implicitHeight: tileSlider.pressed || soundTile.hovered ? 14 : 10
+                                implicitWidth: tileSlider.pressed || soundTile.hovered ? 16 : 12
+                                implicitHeight: tileSlider.pressed || soundTile.hovered ? 16 : 12
                                 radius: width / 2
                                 color: soundTile.active ? theme.accent : win.inactiveFill
                                 opacity: soundTile.active || soundTile.hovered || tileSlider.pressed ? 1.0 : 0.6

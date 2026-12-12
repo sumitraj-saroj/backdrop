@@ -188,8 +188,8 @@ private:
     QSet<QString> m_preSoloActive;
     int m_sleepRemainingSeconds = 0;
     QString m_statusError;
-    int m_windowWidth = 960;
-    int m_windowHeight = 680;
+    int m_windowWidth = 1120;
+    int m_windowHeight = 810;
     std::vector<SoundPreset> m_presets;
     QString m_currentPreset;
 
