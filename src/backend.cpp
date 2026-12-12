@@ -111,11 +111,30 @@ QString SoundModel::translatedGroup(const QString &group) {
     return group;
 }
 
+SoundFilterModel::SoundFilterModel(QObject *parent) : QSortFilterProxyModel(parent) {
+    setDynamicSortFilter(true);
+}
+
+void SoundFilterModel::setActiveOnly(bool enabled) {
+    if (m_activeOnly == enabled)
+        return;
+    m_activeOnly = enabled;
+    invalidateFilter();
+}
+
+bool SoundFilterModel::filterAcceptsRow(int sourceRow, const QModelIndex &sourceParent) const {
+    if (!m_activeOnly)
+        return true;
+    const QModelIndex idx = sourceModel()->index(sourceRow, 0, sourceParent);
+    return idx.data(SoundModel::ActiveRole).toBool();
+}
+
 Backend::Backend(const QString &stateFile, const QString &soundsDir, bool enableAudioOutput, QObject *parent)
     : QObject(parent),
       m_mixer(enableAudioOutput, this),
       m_stateFile(stateFile.isEmpty() ? defaultStatePath() : stateFile),
       m_soundsDir(resolveSoundsDirectory(soundsDir)) {
+    m_filterModel.setSourceModel(&m_model);
     for (const auto &item : m_model.items()) {
         const QString fullPath = item.fileName.isEmpty() ? QString() : QDir(m_soundsDir).filePath(item.fileName);
         m_mixer.registerChannel(item.id, fullPath, item.noise);
@@ -342,6 +361,15 @@ void Backend::stopAll() {
         emit playingChanged();
     }
     if (anyChanged) {
+        if (!m_soloedSoundId.isEmpty()) {
+            m_soloedSoundId.clear();
+            m_preSoloActive.clear();
+            emit soloChanged();
+        }
+        if (m_filterModel.activeOnly()) {
+            m_filterModel.setActiveOnly(false);
+            emit activeOnlyChanged();
+        }
         if (!m_currentPreset.isEmpty()) {
             m_currentPreset.clear();
             emit presetsChanged();
@@ -359,9 +387,18 @@ void Backend::toggleSound(const QString &id) {
     item.active = !item.active;
     m_mixer.setChannelState(item.id, item.active, static_cast<float>(item.volume));
     m_model.notifyRow(row, {SoundModel::ActiveRole});
+    if (!m_soloedSoundId.isEmpty()) {
+        m_soloedSoundId.clear();
+        m_preSoloActive.clear();
+        emit soloChanged();
+    }
     if (!m_currentPreset.isEmpty()) {
         m_currentPreset.clear();
         emit presetsChanged();
+    }
+    if (activeCount() == 0 && m_filterModel.activeOnly()) {
+        m_filterModel.setActiveOnly(false);
+        emit activeOnlyChanged();
     }
     emit activeCountChanged();
     scheduleSave();
@@ -376,6 +413,72 @@ void Backend::toggleSound(const QString &id) {
         m_mixer.setPlaying(false, 180);
         emit playingChanged();
     }
+}
+
+void Backend::soloSound(const QString &id) {
+    const int row = m_model.indexOf(id);
+    if (row < 0)
+        return;
+
+    if (m_soloedSoundId == id) {
+        // Restore the previous active mix.
+        m_soloedSoundId.clear();
+        for (size_t i = 0; i < m_model.items().size(); ++i) {
+            auto &item = m_model.items()[i];
+            const bool shouldBeActive = m_preSoloActive.contains(item.id);
+            if (item.active != shouldBeActive) {
+                item.active = shouldBeActive;
+                m_mixer.setChannelState(item.id, item.active, static_cast<float>(item.volume));
+                m_model.notifyRow(static_cast<int>(i), {SoundModel::ActiveRole});
+            }
+        }
+        m_preSoloActive.clear();
+        emit soloChanged();
+        emit activeCountChanged();
+        if (activeCount() == 0 && m_playing) {
+            m_playing = false;
+            m_mixer.setPlaying(false, 180);
+            emit playingChanged();
+        }
+        scheduleSave();
+        return;
+    }
+
+    if (m_soloedSoundId.isEmpty()) {
+        m_preSoloActive.clear();
+        for (const auto &item : m_model.items()) {
+            if (item.active)
+                m_preSoloActive.insert(item.id);
+        }
+    }
+
+    m_soloedSoundId = id;
+    for (size_t i = 0; i < m_model.items().size(); ++i) {
+        auto &item = m_model.items()[i];
+        const bool shouldBeActive = (item.id == id);
+        if (item.active != shouldBeActive) {
+            item.active = shouldBeActive;
+            m_mixer.setChannelState(item.id, item.active, static_cast<float>(item.volume));
+            m_model.notifyRow(static_cast<int>(i), {SoundModel::ActiveRole});
+        }
+    }
+    emit soloChanged();
+    emit activeCountChanged();
+    if (!m_playing) {
+        m_playing = true;
+        m_mixer.setPlaying(true, 180);
+        emit playingChanged();
+    }
+    scheduleSave();
+}
+
+void Backend::setActiveOnly(bool enabled) {
+    if (enabled && activeCount() == 0)
+        enabled = false;
+    if (m_filterModel.activeOnly() == enabled)
+        return;
+    m_filterModel.setActiveOnly(enabled);
+    emit activeOnlyChanged();
 }
 
 void Backend::setSoundVolume(const QString &id, double volume) {

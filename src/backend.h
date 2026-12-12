@@ -2,6 +2,8 @@
 
 #include <QAbstractListModel>
 #include <QObject>
+#include <QSet>
+#include <QSortFilterProxyModel>
 #include <QString>
 #include <QTimer>
 #include <vector>
@@ -51,6 +53,21 @@ private:
     std::vector<SoundItem> m_items;
 };
 
+class SoundFilterModel : public QSortFilterProxyModel {
+    Q_OBJECT
+
+public:
+    explicit SoundFilterModel(QObject *parent = nullptr);
+    void setActiveOnly(bool enabled);
+    bool activeOnly() const { return m_activeOnly; }
+
+protected:
+    bool filterAcceptsRow(int sourceRow, const QModelIndex &sourceParent) const override;
+
+private:
+    bool m_activeOnly = false;
+};
+
 struct SoundPreset {
     QString name;
     QHash<QString, double> volumes; // active soundId -> volume
@@ -58,11 +75,13 @@ struct SoundPreset {
 
 class Backend : public QObject {
     Q_OBJECT
-    Q_PROPERTY(QAbstractListModel *sounds READ sounds CONSTANT)
+    Q_PROPERTY(QAbstractItemModel *sounds READ sounds CONSTANT)
     Q_PROPERTY(bool playing READ playing NOTIFY playingChanged)
     Q_PROPERTY(double masterVolume READ masterVolume NOTIFY masterVolumeChanged)
     Q_PROPERTY(bool autoplay READ autoplay NOTIFY autoplayChanged)
     Q_PROPERTY(bool keepPlayingOnClose READ keepPlayingOnClose NOTIFY keepPlayingOnCloseChanged)
+    Q_PROPERTY(bool activeOnly READ activeOnly NOTIFY activeOnlyChanged)
+    Q_PROPERTY(QString soloedSoundId READ soloedSoundId NOTIFY soloChanged)
     Q_PROPERTY(int activeCount READ activeCount NOTIFY activeCountChanged)
     Q_PROPERTY(int sleepRemainingSeconds READ sleepRemainingSeconds NOTIFY sleepTimerChanged)
     Q_PROPERTY(bool sleepTimerActive READ sleepTimerActive NOTIFY sleepTimerChanged)
@@ -78,11 +97,13 @@ public:
                      bool enableAudioOutput = true, QObject *parent = nullptr);
     ~Backend() override;
 
-    QAbstractListModel *sounds() { return &m_model; }
+    QAbstractItemModel *sounds() { return &m_filterModel; }
     bool playing() const { return m_playing; }
     double masterVolume() const { return m_masterVolume; }
     bool autoplay() const { return m_autoplay; }
     bool keepPlayingOnClose() const { return m_keepPlayingOnClose; }
+    bool activeOnly() const { return m_filterModel.activeOnly(); }
+    QString soloedSoundId() const { return m_soloedSoundId; }
     int activeCount() const;
     int sleepRemainingSeconds() const { return m_sleepRemainingSeconds; }
     bool sleepTimerActive() const { return m_sleepRemainingSeconds > 0; }
@@ -99,10 +120,12 @@ public:
     Q_INVOKABLE void pause();
     Q_INVOKABLE void stopAll();
     Q_INVOKABLE void toggleSound(const QString &id);
+    Q_INVOKABLE void soloSound(const QString &id);
     Q_INVOKABLE void setSoundVolume(const QString &id, double volume);
     Q_INVOKABLE void setMasterVolume(double volume);
     Q_INVOKABLE void setAutoplay(bool enabled);
     Q_INVOKABLE void setKeepPlayingOnClose(bool enabled);
+    Q_INVOKABLE void setActiveOnly(bool enabled);
     Q_INVOKABLE void startSleepTimer(int minutes);
     Q_INVOKABLE void cancelSleepTimer();
     Q_INVOKABLE void setWindowSize(int width, int height);
@@ -123,6 +146,8 @@ signals:
     void masterVolumeChanged();
     void autoplayChanged();
     void keepPlayingOnCloseChanged();
+    void activeOnlyChanged();
+    void soloChanged();
     void activeCountChanged();
     void sleepTimerChanged();
     void statusErrorChanged();
@@ -137,6 +162,7 @@ private:
     void pauseWithFade(int fadeMs);
 
     SoundModel m_model;
+    SoundFilterModel m_filterModel;
     AudioMixer m_mixer;
     QString m_stateFile;
     QString m_soundsDir;
@@ -144,6 +170,8 @@ private:
     double m_masterVolume = 0.8;
     bool m_autoplay = false;
     bool m_keepPlayingOnClose = false;
+    QString m_soloedSoundId;
+    QSet<QString> m_preSoloActive;
     int m_sleepRemainingSeconds = 0;
     QString m_statusError;
     int m_windowWidth = 960;

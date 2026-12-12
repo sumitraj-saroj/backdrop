@@ -332,6 +332,33 @@ private slots:
         QVERIFY(restored.currentPreset().isEmpty());
     }
 
+    void backendSoloAndActiveOnlyFilter() {
+        QTemporaryDir dir;
+        const QString soundsDir = QFileInfo(QFINDTESTDATA("../sounds/rain.ogg")).absolutePath();
+        Backend backend(dir.filePath("state.json"), soundsDir, false);
+
+        backend.toggleSound("rain");
+        backend.toggleSound("wind");
+        backend.toggleSound("campfire");
+        QCOMPARE(backend.activeCount(), 3);
+
+        // Active-only filter shows only the 3 active sounds.
+        backend.setActiveOnly(true);
+        QVERIFY(backend.activeOnly());
+        QCOMPARE(backend.sounds()->rowCount(), 3);
+
+        // Solo isolates wind, then restores all 3 on second solo.
+        backend.soloSound("wind");
+        QCOMPARE(backend.soloedSoundId(), QString("wind"));
+        QCOMPARE(backend.activeCount(), 1);
+        QCOMPARE(backend.sounds()->rowCount(), 1);
+
+        backend.soloSound("wind");
+        QVERIFY(backend.soloedSoundId().isEmpty());
+        QCOMPARE(backend.activeCount(), 3);
+        QCOMPARE(backend.sounds()->rowCount(), 3);
+    }
+
     void themeFallsBack() {
         QTemporaryDir dir;
         Theme theme(dir.path());

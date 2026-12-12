@@ -94,6 +94,16 @@ ApplicationWindow {
     Shortcut { sequence: "X"; enabled: !win.textInputFocused; onActivated: backend.stopAll() }
     Shortcut { sequence: "T"; enabled: !win.textInputFocused; onActivated: sleepPopup.opened ? sleepPopup.close() : sleepPopup.open() }
     Shortcut { sequence: "P"; enabled: !win.textInputFocused; onActivated: presetsPopup.opened ? presetsPopup.close() : presetsPopup.open() }
+    Shortcut { sequence: "F"; enabled: !win.textInputFocused; onActivated: backend.setActiveOnly(!backend.activeOnly) }
+    Shortcut {
+        sequence: "S"
+        enabled: !win.textInputFocused
+        onActivated: {
+            const id = win.selectedSoundId()
+            if (id.length > 0)
+                backend.soloSound(id)
+        }
+    }
     Shortcut { sequence: "Right"; enabled: !win.textInputFocused; onActivated: win.moveSelection(win.rightToLeft ? -1 : 1) }
     Shortcut { sequence: "Left"; enabled: !win.textInputFocused; onActivated: win.moveSelection(win.rightToLeft ? 1 : -1) }
     Shortcut { sequence: "Down"; enabled: !win.textInputFocused; onActivated: win.moveSelection(soundGrid.columns) }
@@ -205,6 +215,47 @@ ApplicationWindow {
                     }
                 }
 
+                Item {
+                    id: activeOnlyButton
+                    objectName: "activeOnlyButton"
+                    visible: backend.activeCount > 0
+                    anchors.left: presetsButton.right
+                    anchors.leftMargin: 8
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: activeOnlyLabel.implicitWidth + 20
+                    height: 30
+                    Accessible.role: Accessible.CheckBox
+                    Accessible.name: qsTr("Active only")
+                    Accessible.checked: backend.activeOnly
+
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: Math.min(8, theme.radius > 0 ? theme.radius : 8)
+                        color: backend.activeOnly
+                            ? win.activeHalo
+                            : (activeOnlyHover.containsMouse ? win.hoverSurface : "transparent")
+                        border.width: 1
+                        border.color: backend.activeOnly ? Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.45) : win.hairline
+                    }
+
+                    Label {
+                        id: activeOnlyLabel
+                        anchors.centerIn: parent
+                        text: qsTr("Active only")
+                        font.pixelSize: 12
+                        font.weight: Font.Medium
+                        color: backend.activeOnly ? theme.accent : win.mutedText
+                    }
+
+                    MouseArea {
+                        id: activeOnlyHover
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: backend.setActiveOnly(!backend.activeOnly)
+                    }
+                }
+
                 Label {
                     anchors.centerIn: parent
                     text: "Backdrop"
@@ -312,7 +363,7 @@ ApplicationWindow {
 
                         Behavior on color { ColorAnimation { duration: 140 } }
 
-                        // Clickable upper area (icon + label) toggles the sound.
+                        // Clickable upper area (icon + label) toggles on left-click, solos on right-click.
                         MouseArea {
                             id: tileMouse
                             objectName: "soundToggle_" + soundTile.soundId
@@ -321,13 +372,39 @@ ApplicationWindow {
                             anchors.right: parent.right
                             anchors.bottom: tileSlider.top
                             hoverEnabled: true
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton
                             cursorShape: Qt.PointingHandCursor
                             Accessible.role: Accessible.CheckBox
                             Accessible.name: soundTile.name
                             Accessible.checked: soundTile.active
-                            onClicked: {
+                            onClicked: function(mouse) {
                                 soundGrid.currentIndex = soundTile.index
-                                backend.toggleSound(soundTile.soundId)
+                                if (mouse.button === Qt.RightButton)
+                                    backend.soloSound(soundTile.soundId)
+                                else
+                                    backend.toggleSound(soundTile.soundId)
+                            }
+                        }
+
+                        // Subtle Solo pill when this tile is soloed.
+                        Rectangle {
+                            visible: backend.soloedSoundId === soundTile.soundId
+                            anchors.top: parent.top
+                            anchors.right: parent.right
+                            anchors.topMargin: 8
+                            anchors.rightMargin: 8
+                            width: soloBadgeLabel.implicitWidth + 12
+                            height: 20
+                            radius: 10
+                            color: theme.accent
+
+                            Label {
+                                id: soloBadgeLabel
+                                anchors.centerIn: parent
+                                text: qsTr("Solo")
+                                font.pixelSize: 10
+                                font.bold: true
+                                color: theme.accentForeground
                             }
                         }
 
@@ -939,6 +1016,7 @@ ApplicationWindow {
                 }
 
                 Button {
+                    id: startCustomTimerButton
                     objectName: "startCustomTimerButton"
                     text: qsTr("Start")
                     highlighted: true
@@ -949,8 +1027,8 @@ ApplicationWindow {
                         sleepPopup.close()
                     }
                     contentItem: Label {
-                        text: parent.text
-                        font: parent.font
+                        text: startCustomTimerButton.text
+                        font: startCustomTimerButton.font
                         color: theme.accentForeground
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
@@ -1007,6 +1085,8 @@ ApplicationWindow {
                     { keys: "1–9 / P", action: qsTr("Switch mix presets") },
                     { keys: "Arrows", action: qsTr("Select a sound") },
                     { keys: "Enter", action: qsTr("Toggle selected sound") },
+                    { keys: "S", action: qsTr("Solo selected sound") },
+                    { keys: "F", action: qsTr("Filter active sounds") },
                     { keys: "H / L", action: qsTr("Adjust selected volume") },
                     { keys: "+ / -", action: qsTr("Adjust master volume") },
                     { keys: "X", action: qsTr("Stop all sounds") },
