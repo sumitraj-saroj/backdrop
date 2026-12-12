@@ -31,6 +31,8 @@ A calm, lightweight ambient sound mixer built for [Omarchy](https://omarchy.org/
 
 ## Build & Install
 
+Requires **Qt 6.10 or newer** (for `QSortFilterProxyModel::beginFilterChange`/`endFilterChange` and `QtQuick.Effects`) and `libsndfile`.
+
 Dependencies on Arch / Omarchy (all pre-installed on Omarchy):
 `base-devel`, `cmake`, `qt6-base`, `qt6-declarative`, `qt6-multimedia`, `qt6-svg`, `qt6-wayland`, `libsndfile`.
 
@@ -87,4 +89,4 @@ All bundled audio files are strictly **CC0 1.0 Universal** or **Public Domain**.
 
 ## License
 
-GPL-3.0-or-later. See [`LICENSE`](LICENSE).
+GPL-3.0-or-later. See [`LICENSE`](LICENSE) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).

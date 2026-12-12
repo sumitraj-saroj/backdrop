@@ -9,7 +9,7 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
 
-find_package(Qt6 REQUIRED COMPONENTS Core Gui Multimedia Network Qml Quick QuickControls2 DBus Test)
+find_package(Qt6 6.10 REQUIRED COMPONENTS Core Gui Multimedia Network Qml Quick QuickControls2 DBus Test)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(SNDFILE REQUIRED IMPORTED_TARGET sndfile)
 
@@ -41,6 +41,6 @@ install(TARGETS backdrop RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES share/backdrop.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 install(FILES share/backdrop.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
 install(FILES share/io.omarchy.backdrop.metainfo.xml DESTINATION ${CMAKE_INSTALL_DATADIR}/metainfo)
-install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/backdrop)
+install(FILES LICENSE THIRD_PARTY_NOTICES.md DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/backdrop)
 install(DIRECTORY sounds/ DESTINATION ${CMAKE_INSTALL_DATADIR}/backdrop/sounds
   FILES_MATCHING PATTERN "*.ogg" PATTERN "LICENSES.md")
