@@ -839,16 +839,16 @@ ApplicationWindow {
         }
     }
 
-    // Top-right menu popover (Autoplay, Clear all, Sleep timer, Shortcuts).
+    // Top-right menu popover (Autoplay, Background playback, Actions).
     Popup {
         id: menuPopup
         objectName: "menuPopup"
         x: win.rightToLeft ? 16 : win.width - width - 16
         y: 48
-        width: 240
+        width: 280
         modal: false
         focus: true
-        padding: 12
+        padding: 8
         background: Rectangle {
             color: theme.background
             border.color: theme.colors.selection
@@ -856,97 +856,183 @@ ApplicationWindow {
             radius: theme.radius > 0 ? theme.radius : 10
         }
 
+        component MenuToggleRow: Rectangle {
+            id: toggleRow
+            property string labelText: ""
+            property bool checked: false
+            signal toggled(bool value)
+
+            Layout.fillWidth: true
+            Layout.preferredHeight: 38
+            radius: Math.min(6, theme.radius > 0 ? theme.radius : 6)
+            color: toggleMouse.containsMouse ? win.hoverSurface : "transparent"
+
+            MouseArea {
+                id: toggleMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: toggleRow.toggled(!toggleRow.checked)
+            }
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 10
+                anchors.rightMargin: 10
+                spacing: 12
+
+                Label {
+                    Layout.fillWidth: true
+                    text: toggleRow.labelText
+                    font.pixelSize: 13
+                    color: theme.foreground
+                }
+
+                Rectangle {
+                    Layout.preferredWidth: 34
+                    Layout.preferredHeight: 18
+                    radius: 9
+                    color: toggleRow.checked ? theme.accent : win.inactiveTrack
+
+                    Behavior on color { ColorAnimation { duration: 140 } }
+
+                    Rectangle {
+                        width: 14
+                        height: 14
+                        radius: 7
+                        anchors.verticalCenter: parent.verticalCenter
+                        x: toggleRow.checked ? parent.width - width - 2 : 2
+                        color: toggleRow.checked ? theme.accentForeground : theme.foreground
+                        opacity: toggleRow.checked ? 1.0 : 0.75
+
+                        Behavior on x { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+                    }
+                }
+            }
+        }
+
+        component MenuActionRow: Rectangle {
+            id: actionRow
+            property string labelText: ""
+            property string shortcutHint: ""
+            property bool rowEnabled: true
+            signal triggered()
+
+            Layout.fillWidth: true
+            Layout.preferredHeight: 36
+            radius: Math.min(6, theme.radius > 0 ? theme.radius : 6)
+            color: rowEnabled && actionMouse.containsMouse ? win.hoverSurface : "transparent"
+            opacity: rowEnabled ? 1.0 : 0.4
+
+            MouseArea {
+                id: actionMouse
+                anchors.fill: parent
+                enabled: actionRow.rowEnabled
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: actionRow.triggered()
+            }
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 10
+                anchors.rightMargin: 10
+                spacing: 12
+
+                Label {
+                    Layout.fillWidth: true
+                    text: actionRow.labelText
+                    font.pixelSize: 13
+                    color: theme.foreground
+                }
+
+                Label {
+                    visible: actionRow.shortcutHint.length > 0
+                    text: actionRow.shortcutHint
+                    font.pixelSize: 11
+                    color: win.mutedText
+                }
+            }
+        }
+
         ColumnLayout {
             width: parent.width
-            spacing: 6
+            spacing: 2
             LayoutMirroring.enabled: win.rightToLeft
             LayoutMirroring.childrenInherit: true
 
-            Switch {
-                id: autoplaySwitch
+            MenuToggleRow {
                 objectName: "autoplaySwitch"
-                Layout.fillWidth: true
-                text: qsTr("Autoplay on launch")
+                labelText: qsTr("Autoplay on launch")
                 checked: backend.autoplay
-                focusPolicy: Qt.NoFocus
-                font.pixelSize: 13
-                onToggled: backend.setAutoplay(checked)
+                onToggled: function(value) { backend.setAutoplay(value) }
             }
 
-            Switch {
-                id: backgroundSwitch
+            MenuToggleRow {
                 objectName: "backgroundSwitch"
-                Layout.fillWidth: true
-                text: qsTr("Keep playing when closed")
+                labelText: qsTr("Keep playing when closed")
                 checked: backend.keepPlayingOnClose
-                focusPolicy: Qt.NoFocus
-                font.pixelSize: 13
-                onToggled: backend.setKeepPlayingOnClose(checked)
+                onToggled: function(value) { backend.setKeepPlayingOnClose(value) }
             }
 
             Rectangle {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 1
+                Layout.topMargin: 4
+                Layout.bottomMargin: 4
                 color: win.hairline
             }
 
-            Button {
-                Layout.fillWidth: true
-                flat: true
-                Material.roundedScale: theme.radius
-                focusPolicy: Qt.NoFocus
-                text: qsTr("Add custom sound")
-                onClicked: {
+            MenuActionRow {
+                labelText: qsTr("Add custom sound")
+                shortcutHint: "A"
+                onTriggered: {
                     menuPopup.close()
                     backend.pickCustomSound()
                 }
             }
 
-            Button {
-                Layout.fillWidth: true
-                flat: true
-                Material.roundedScale: theme.radius
-                focusPolicy: Qt.NoFocus
-                text: qsTr("Sleep timer")
-                onClicked: {
+            MenuActionRow {
+                labelText: qsTr("Sleep timer")
+                shortcutHint: "T"
+                onTriggered: {
                     menuPopup.close()
                     sleepPopup.open()
                 }
             }
 
-            Button {
+            MenuActionRow {
                 objectName: "stopAllButton"
-                Layout.fillWidth: true
-                flat: true
-                enabled: backend.activeCount > 0 || backend.playing
-                Material.roundedScale: theme.radius
-                focusPolicy: Qt.NoFocus
-                text: qsTr("Stop all sounds")
-                onClicked: {
+                labelText: qsTr("Stop all sounds")
+                shortcutHint: "X"
+                rowEnabled: backend.activeCount > 0 || backend.playing
+                onTriggered: {
                     backend.stopAll()
                     menuPopup.close()
                 }
             }
 
-            Button {
-                Layout.fillWidth: true
-                flat: true
-                Material.roundedScale: theme.radius
-                focusPolicy: Qt.NoFocus
-                text: qsTr("Keyboard shortcuts")
-                onClicked: {
+            MenuActionRow {
+                labelText: qsTr("Keyboard shortcuts")
+                shortcutHint: "?"
+                onTriggered: {
                     menuPopup.close()
                     help.open()
                 }
             }
 
-            Button {
+            Rectangle {
                 Layout.fillWidth: true
-                flat: true
-                Material.roundedScale: theme.radius
-                focusPolicy: Qt.NoFocus
-                text: qsTr("Quit")
-                onClicked: Qt.quit()
+                Layout.preferredHeight: 1
+                Layout.topMargin: 4
+                Layout.bottomMargin: 4
+                color: win.hairline
+            }
+
+            MenuActionRow {
+                labelText: qsTr("Quit")
+                shortcutHint: "Q"
+                onTriggered: Qt.quit()
             }
         }
     }
