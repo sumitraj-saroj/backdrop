@@ -39,12 +39,14 @@ public:
 
     bool isAudioRunning() const;
     QString channelError(const QString &id) const;
+    size_t channelFrameCount(const QString &id) const;
 
     // Renders interleaved stereo float32 frames into out (size = frames * 2).
     // Returns true if audio is still active or fading out.
     bool renderFrames(float *out, int frames);
 
     static float softClip(float x);
+    static void applyLoopCrossfade(std::vector<int16_t> &pcm, int crossfadeFrames = SampleRate / 5);
 
 signals:
     void audioError(const QString &message);

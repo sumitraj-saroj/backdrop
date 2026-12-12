@@ -230,6 +230,39 @@ QString AudioMixer::channelError(const QString &id) const {
     return {};
 }
 
+size_t AudioMixer::channelFrameCount(const QString &id) const {
+    QMutexLocker lock(&m_mutex);
+    for (const auto &ch : m_channels) {
+        if (ch.id == id)
+            return ch.pcm.size() / Channels;
+    }
+    return 0;
+}
+
+void AudioMixer::applyLoopCrossfade(std::vector<int16_t> &pcm, int crossfadeFrames) {
+    const size_t totalFrames = pcm.size() / Channels;
+    if (totalFrames < 4 || crossfadeFrames < 2)
+        return;
+
+    const size_t fadeFrames = std::min(static_cast<size_t>(crossfadeFrames), totalFrames / 2);
+    const size_t loopFrames = totalFrames - fadeFrames;
+    constexpr double kHalfPi = 1.57079632679489661923;
+
+    for (size_t k = 0; k < fadeFrames; ++k) {
+        const double theta = (static_cast<double>(k) / static_cast<double>(fadeFrames - 1)) * kHalfPi;
+        const double gainIn = std::sin(theta);
+        const double gainOut = std::cos(theta);
+        for (size_t c = 0; c < Channels; ++c) {
+            const double head = static_cast<double>(pcm[k * Channels + c]);
+            const double tail = static_cast<double>(pcm[(loopFrames + k) * Channels + c]);
+            const long mixed = std::lround(head * gainIn + tail * gainOut);
+            pcm[k * Channels + c] = static_cast<int16_t>(std::clamp(mixed, -32768L, 32767L));
+        }
+    }
+
+    pcm.resize(loopFrames * Channels);
+}
+
 AudioMixer::DecodedAudio AudioMixer::decodeFile(const QString &filePath) {
     DecodedAudio result;
 
@@ -295,6 +328,7 @@ AudioMixer::DecodedAudio AudioMixer::decodeFile(const QString &filePath) {
         result.pcm = std::move(stereo);
     }
 
+    applyLoopCrossfade(result.pcm);
     return result;
 }
 

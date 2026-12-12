@@ -12,6 +12,8 @@
 #include <QRegularExpression>
 #include <QTemporaryDir>
 #include <QtTest>
+#include <cmath>
+#include <sndfile.h>
 
 #include "backend.h"
 #include "cli.h"
@@ -294,6 +296,74 @@ private slots:
             QVERIFY(std::abs(y - prev) <= step + 1e-5f);
             QVERIFY(std::abs(AudioMixer::softClip(-x) + y) < 1e-6f);
             prev = y;
+        }
+    }
+
+    void loopCrossfadeHasNoJumpAtWrapPoint() {
+        QTemporaryDir dir;
+        const QString wavPath = dir.filePath("step.wav");
+        constexpr int totalFrames = AudioMixer::SampleRate; // 1.0 s
+        std::vector<int16_t> samples(static_cast<size_t>(totalFrames) * AudioMixer::Channels);
+        // Smooth ramp from +16000 down to -16000: continuous everywhere except the wrap point.
+        for (int i = 0; i < totalFrames; ++i) {
+            const double t = static_cast<double>(i) / static_cast<double>(totalFrames - 1);
+            const auto val = static_cast<int16_t>(std::lround(16000.0 * (1.0 - 2.0 * t)));
+            samples[static_cast<size_t>(i) * 2] = val;
+            samples[static_cast<size_t>(i) * 2 + 1] = val;
+        }
+        SF_INFO sfInfo{};
+        sfInfo.samplerate = AudioMixer::SampleRate;
+        sfInfo.channels = AudioMixer::Channels;
+        sfInfo.format = SF_FORMAT_WAV | SF_FORMAT_PCM_16;
+        SNDFILE *sf = sf_open(wavPath.toUtf8().constData(), SFM_WRITE, &sfInfo);
+        QVERIFY(sf != nullptr);
+        QCOMPARE(sf_writef_short(sf, samples.data(), totalFrames), static_cast<sf_count_t>(totalFrames));
+        sf_close(sf);
+
+        AudioMixer mixer(false);
+        mixer.registerChannel("step", wavPath, AudioMixer::NoiseKind::None);
+        mixer.setMasterVolume(1.0f);
+        mixer.setChannelState("step", true, 1.0f);
+        QVERIFY(mixer.channelError("step").isEmpty());
+        const size_t loopFrames = mixer.channelFrameCount("step");
+        QCOMPARE(loopFrames, static_cast<size_t>(AudioMixer::SampleRate - AudioMixer::SampleRate / 5));
+
+        mixer.setPlaying(true, 10);
+        // Render 0.3s to let fade-in settle, then render across multiple loop wraps.
+        std::vector<float> warmup(static_cast<size_t>(AudioMixer::SampleRate / 3) * 2);
+        QVERIFY(mixer.renderFrames(warmup.data(), AudioMixer::SampleRate / 3));
+
+        std::vector<float> loopBuf(loopFrames * 2 * 2);
+        QVERIFY(mixer.renderFrames(loopBuf.data(), static_cast<int>(loopFrames * 2)));
+
+        float maxJump = 0.0f;
+        for (size_t i = 2; i < loopBuf.size(); ++i)
+            maxJump = std::max(maxJump, std::abs(loopBuf[i] - loopBuf[i - 2]));
+        QVERIFY2(maxJump < 0.01f, qPrintable(QString("Loop sample jump too large: %1").arg(maxJump)));
+
+        // Verify real bundled loops (cafe.ogg and wind.ogg) also wrap cleanly.
+        for (const char *name : {"cafe.ogg", "wind.ogg"}) {
+            AudioMixer oggMixer(false);
+            const QString path = QFileInfo(QFINDTESTDATA(QString("../sounds/") + name)).absoluteFilePath();
+            oggMixer.registerChannel(name, path, AudioMixer::NoiseKind::None);
+            oggMixer.setMasterVolume(0.8f);
+            oggMixer.setChannelState(name, true, 0.8f);
+            const size_t frames = oggMixer.channelFrameCount(name);
+            QVERIFY(frames > 10000);
+            oggMixer.setPlaying(true, 10);
+
+            // Advance near the end of the first loop, then render across the wrap boundary.
+            const int preFrames = static_cast<int>(frames - 64);
+            std::vector<float> pre(static_cast<size_t>(preFrames) * 2);
+            oggMixer.renderFrames(pre.data(), preFrames);
+            std::vector<float> wrap(128 * 2);
+            oggMixer.renderFrames(wrap.data(), 128);
+
+            // Check the exact wrap boundary (frames 63 -> 64) and surrounding samples.
+            float wrapJump = 0.0f;
+            for (size_t i = 2; i < wrap.size(); ++i)
+                wrapJump = std::max(wrapJump, std::abs(wrap[i] - wrap[i - 2]));
+            QVERIFY2(wrapJump < 0.15f, qPrintable(QString("%1 wrap jump too large: %2").arg(name).arg(wrapJump)));
         }
     }
 
