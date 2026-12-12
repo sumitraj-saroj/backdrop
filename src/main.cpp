@@ -28,7 +28,7 @@ int main(int argc, char *argv[]) {
     QGuiApplication app(argc, argv);
     app.setQuitOnLastWindowClosed(false);
     app.setApplicationName("backdrop");
-    app.setApplicationVersion("0.2.0");
+    app.setApplicationVersion("0.3.0");
 
     // Matches the window to backdrop.desktop, so the compositor (Wayland app_id)
     // and the launcher pick up the installed icon. The compiled-in copy covers
@@ -47,6 +47,12 @@ int main(int argc, char *argv[]) {
     Backend backend({}, {}, !isOffscreenLook);
     if (launchMini)
         backend.setMiniMode(true);
+
+    QObject::connect(&theme, &Theme::activeWindowClassChanged, &backend, &Backend::handleActiveWindowClass);
+    QObject::connect(&backend, &Backend::windowRulesChanged, &theme, [&theme, &backend] {
+        theme.setWatchActiveWindow(backend.windowRulesEnabled());
+    });
+    theme.setWatchActiveWindow(backend.windowRulesEnabled());
 
     CliServer cliServer(&backend);
     MprisController mpris(&backend);

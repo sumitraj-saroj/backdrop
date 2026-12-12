@@ -48,6 +48,18 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="0.3.0" date="2026-12-13">
+      <description>
+        <p>
+          Major feature release adding ambient tile animations, Mini mode, Drift mode,
+          random nature one-shots, Surprise me, mix sharing, per-sound Pan and Distance,
+          global Warmth, MPRIS2 ducking, 4 new sounds, Focus sessions, Gentle sleep fade,
+          Sleep mode with Wake me alarm, Breathing guide, Hyprland window-aware presets,
+          login1 screen-lock awareness, upgraded Omarchy bar widget controls, and an
+          Omarchy menu extension snippet.
+        </p>
+      </description>
+    </release>
     <release version="0.2.0" date="2026-12-12">
       <description>
         <p>

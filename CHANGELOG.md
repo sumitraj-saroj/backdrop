@@ -1,6 +1,12 @@
 # Changelog
 
-## v0.3.0 — In Progress
+## v0.3.0 — 2026-12-13
+
+### Phase 5: Omarchy & Hyprland Integration
+- Added **Window-aware presets**: listens to Hyprland's `.socket2.sock` `activewindow>>` events (and queries `hyprctl -j activewindow` when enabled) to switch presets automatically per focused window class, with a dedicated configuration popup in the menu.
+- Added **Pause on screen lock**: event-driven `org.freedesktop.login1` D-Bus listener (`Lock`, `Unlock`, `PrepareForSleep`, and `LockedHint`) that pauses playback on lock/sleep and resumes on unlock (off by default, toggleable in the menu).
+- Added `--preset-next` and `--preset-prev` CLI/IPC commands and upgraded the `sumit.backdrop` Omarchy bar widget with **middle-click** to stop all sounds and **Shift+scroll** to cycle presets.
+- Shipped a ready-to-use Omarchy menu extension snippet at `share/omarchy-menu.jsonc` and documented setup and Hyprland keybindings in `README.md`.
 
 ### Phase 4: Focus and Sleep
 - Added configurable **Focus sessions** (Pomodoro work/break/long-break cycles, per-stage presets, optional synthesized transition chime, optional desktop notifications, `--focus start|stop|status` CLI, and live stage/countdown in the window and Omarchy bar widget).
