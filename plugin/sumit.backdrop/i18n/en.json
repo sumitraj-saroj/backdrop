@@ -1,0 +1,6 @@
+{
+  "playing": "Playing",
+  "paused": "Paused",
+  "tooltip_stopped": "Backdrop — Click to launch",
+  "tooltip_hint": "Left-click: Play/Pause · Right-click: Open · Scroll: Volume"
+}

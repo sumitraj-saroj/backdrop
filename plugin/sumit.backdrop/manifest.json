@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "sumit.backdrop",
+  "name": "Backdrop",
+  "version": "1.0.0",
+  "author": "sumit",
+  "description": "Control Backdrop ambient sound mixer from the bar",
+  "kinds": ["bar-widget"],
+  "entryPoints": { "barWidget": "BarWidget.qml" },
+  "barWidget": {
+    "displayName": "Backdrop",
+    "description": "Toggle Backdrop playback, see sleep timer countdown, and scroll for volume",
+    "category": "Audio",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}
