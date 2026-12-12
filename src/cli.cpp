@@ -1,0 +1,148 @@
+#include "cli.h"
+#include "backend.h"
+
+#include <QCoreApplication>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QLocalSocket>
+#include <cstdio>
+#include <unistd.h>
+
+QString defaultBackdropSocketName() {
+    return QStringLiteral("backdrop-%1").arg(static_cast<unsigned long>(::getuid()));
+}
+
+namespace {
+
+int sendCommand(const QString &socketName, const QByteArray &command, bool jsonOutput) {
+    QLocalSocket socket;
+    socket.connectToServer(socketName);
+    if (!socket.waitForConnected(500)) {
+        std::fprintf(stderr, "backdrop: not running (could not connect to %s)\n",
+                     qPrintable(socketName));
+        return 1;
+    }
+
+    socket.write(command + '\n');
+    socket.flush();
+    if (!socket.waitForReadyRead(1000)) {
+        std::fprintf(stderr, "backdrop: timed out waiting for response\n");
+        return 1;
+    }
+
+    const QByteArray reply = socket.readAll().trimmed();
+    if (jsonOutput) {
+        std::printf("%s\n", reply.constData());
+        return 0;
+    }
+
+    const QJsonObject obj = QJsonDocument::fromJson(reply).object();
+    const bool playing = obj["playing"].toBool();
+    const int vol = qRound(obj["masterVolume"].toDouble() * 100.0);
+    const int count = obj["activeCount"].toInt();
+    std::printf("%s (%d active, volume %d%%)\n", playing ? "playing" : "paused", count, vol);
+    return 0;
+}
+
+void printHelp() {
+    std::printf(
+        "Usage: backdrop [OPTION]\n"
+        "\n"
+        "Ambient sound mixer for Omarchy.\n"
+        "\n"
+        "Options:\n"
+        "  --toggle        Toggle playback on the running Backdrop instance\n"
+        "  --play          Start playback on the running instance\n"
+        "  --pause         Pause playback on the running instance\n"
+        "  --stop          Stop and silence all active sounds\n"
+        "  --status        Print current playback status\n"
+        "  --json          Format status output as JSON\n"
+        "  -v, --version   Show version and exit\n"
+        "  -h, --help      Show this help and exit\n");
+}
+
+} // namespace
+
+std::optional<int> handleCliArguments(int argc, char *argv[], const QString &socketOverride) {
+    QString action;
+    bool json = false;
+
+    for (int i = 1; i < argc; ++i) {
+        const QString arg = QString::fromLocal8Bit(argv[i]);
+        if (arg == "-v" || arg == "--version") {
+            std::printf("backdrop 0.1.0\n");
+            return 0;
+        }
+        if (arg == "-h" || arg == "--help") {
+            printHelp();
+            return 0;
+        }
+        if (arg == "--json") {
+            json = true;
+        } else if (arg == "--toggle") {
+            action = "toggle";
+        } else if (arg == "--play") {
+            action = "play";
+        } else if (arg == "--pause") {
+            action = "pause";
+        } else if (arg == "--stop") {
+            action = "stop";
+        } else if (arg == "--status") {
+            action = "status";
+        } else if (arg.startsWith('-')) {
+            std::fprintf(stderr, "backdrop: unknown option '%s'\nTry 'backdrop --help' for more information.\n",
+                         qPrintable(arg));
+            return 1;
+        }
+    }
+
+    if (action.isEmpty())
+        return std::nullopt;
+
+    const QString sock = socketOverride.isEmpty() ? defaultBackdropSocketName() : socketOverride;
+    return sendCommand(sock, action.toUtf8(), json);
+}
+
+CliServer::CliServer(Backend *backend, const QString &socketName, QObject *parent)
+    : QObject(parent),
+      m_backend(backend),
+      m_socketName(socketName.isEmpty() ? defaultBackdropSocketName() : socketName) {
+    // Only remove a stale socket if no live instance answers on it.
+    QLocalSocket probe;
+    probe.connectToServer(m_socketName);
+    if (!probe.waitForConnected(100)) {
+        QLocalServer::removeServer(m_socketName);
+        if (m_server.listen(m_socketName))
+            connect(&m_server, &QLocalServer::newConnection, this, &CliServer::handleConnection);
+    }
+}
+
+CliServer::~CliServer() {
+    if (m_server.isListening()) {
+        m_server.close();
+        QLocalServer::removeServer(m_socketName);
+    }
+}
+
+void CliServer::handleConnection() {
+    while (QLocalSocket *client = m_server.nextPendingConnection()) {
+        connect(client, &QLocalSocket::readyRead, this, [this, client] {
+            const QByteArray cmd = client->readAll().trimmed();
+            if (cmd == "toggle")
+                m_backend->togglePlayback();
+            else if (cmd == "play")
+                m_backend->play();
+            else if (cmd == "pause")
+                m_backend->pause();
+            else if (cmd == "stop")
+                m_backend->stopAll();
+            else if (cmd == "raise")
+                emit raiseRequested();
+
+            client->write(m_backend->statusJson() + '\n');
+            client->flush();
+            client->disconnectFromServer();
+        });
+        connect(client, &QLocalSocket::disconnected, client, &QObject::deleteLater);
+    }
+}

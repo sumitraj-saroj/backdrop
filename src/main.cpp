@@ -1,4 +1,4 @@
-// backdrop — one line on what it does.
+// Backdrop — calm ambient sound mixer for Omarchy.
 
 #include <QGuiApplication>
 #include <QIcon>
@@ -11,10 +11,15 @@
 #include <QUrl>
 
 #include "backend.h"
+#include "cli.h"
+#include "mpris.h"
 #include "theme.h"
 #include "translator.h"
 
 int main(int argc, char *argv[]) {
+    if (const auto exitCode = handleCliArguments(argc, argv))
+        return *exitCode;
+
     QGuiApplication app(argc, argv);
     app.setApplicationName("backdrop");
     app.setApplicationVersion("0.1.0");
@@ -32,10 +37,16 @@ int main(int argc, char *argv[]) {
     Translator translator;
     app.installTranslator(&translator);
 
+    const bool isOffscreenLook = !qEnvironmentVariable("OMARCHY_LOOK_SCREENSHOT").isEmpty();
+
     Theme theme;
-    Backend backend;
+    Backend backend({}, {}, !isOffscreenLook);
+
+    CliServer cliServer(&backend);
+    MprisController mpris(&backend);
 
     QQmlApplicationEngine engine;
+    QObject::connect(&translator, &Translator::changed, &backend, &Backend::retranslate);
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
     engine.rootContext()->setContextProperty("translator", &translator);
     engine.rootContext()->setContextProperty("theme", &theme);
@@ -43,6 +54,20 @@ int main(int argc, char *argv[]) {
     engine.load(QUrl("qrc:/Main.qml"));
     if (engine.rootObjects().isEmpty())
         return 1;
+
+    if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst())) {
+        QObject::connect(&cliServer, &CliServer::raiseRequested, window, [window] {
+            window->show();
+            window->raise();
+            window->requestActivate();
+        });
+        QObject::connect(&mpris, &MprisController::raiseRequested, window, [window] {
+            window->show();
+            window->raise();
+            window->requestActivate();
+        });
+        QObject::connect(&mpris, &MprisController::quitRequested, &app, &QCoreApplication::quit);
+    }
 
     // `omarchy agent look app` runs the app offscreen with these set, to see
     // the window without a display: size it to OMARCHY_LOOK_SIZE when given,
