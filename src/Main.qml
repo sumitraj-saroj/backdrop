@@ -20,8 +20,8 @@ ApplicationWindow {
     Material.foreground: theme.foreground
 
     readonly property bool rightToLeft: Qt.application.layoutDirection === Qt.RightToLeft
-    readonly property bool textInputFocused: presetNameField.activeFocus || customMinutesInput.activeFocus || importMixField.activeFocus
-    readonly property bool shortcutsEnabled: !textInputFocused && !sleepPopup.opened && !oneShotsPopup.opened && !focusPopup.opened && !breathingPopup.opened && !help.opened && !backend.sleepMode
+    readonly property bool textInputFocused: presetNameField.activeFocus || customMinutesInput.activeFocus || importMixField.activeFocus || windowClassField.activeFocus
+    readonly property bool shortcutsEnabled: !textInputFocused && !sleepPopup.opened && !oneShotsPopup.opened && !focusPopup.opened && !breathingPopup.opened && !windowRulesPopup.opened && !help.opened && !backend.sleepMode
     readonly property bool gridShortcutsEnabled: shortcutsEnabled && !backend.miniMode
     property real ambientPhase: 0.0
 
@@ -2010,6 +2010,13 @@ ApplicationWindow {
                 onToggled: function(value) { backend.setDuckingEnabled(value) }
             }
 
+            MenuToggleRow {
+                objectName: "pauseOnLockSwitch"
+                labelText: qsTr("Pause on screen lock")
+                checked: backend.pauseOnLock
+                onToggled: function(value) { backend.setPauseOnLock(value) }
+            }
+
             MenuActionRow {
                 objectName: "oneShotsMenuRow"
                 labelText: qsTr("Random one-shots")
@@ -2017,6 +2024,16 @@ ApplicationWindow {
                 onTriggered: {
                     menuPopup.close()
                     oneShotsPopup.open()
+                }
+            }
+
+            MenuActionRow {
+                objectName: "windowRulesMenuRow"
+                labelText: qsTr("Window-aware presets")
+                shortcutHint: backend.windowRulesEnabled ? "●" : ""
+                onTriggered: {
+                    menuPopup.close()
+                    windowRulesPopup.open()
                 }
             }
 
@@ -3129,6 +3146,172 @@ ApplicationWindow {
                         font.pixelSize: 22
                         font.weight: Font.Light
                         color: theme.accent
+                    }
+                }
+            }
+        }
+    }
+
+    // Window-aware presets popup (Hyprland active window class -> preset rules).
+    Popup {
+        id: windowRulesPopup
+        objectName: "windowRulesPopup"
+        anchors.centerIn: Overlay.overlay
+        width: 380
+        modal: true
+        focus: true
+        padding: 20
+
+        Overlay.modal: Rectangle {
+            color: theme.light ? Qt.rgba(0, 0, 0, 0.25) : Qt.rgba(0, 0, 0, 0.55)
+        }
+        background: Rectangle {
+            color: win.dockSurface
+            border.color: win.dockBorder
+            border.width: 1
+            radius: Math.max(16, win.cardRadius)
+        }
+
+        ColumnLayout {
+            width: parent.width
+            spacing: 12
+            LayoutMirroring.enabled: win.rightToLeft
+            LayoutMirroring.childrenInherit: true
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 10
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 2
+
+                    Label {
+                        text: qsTr("Window-aware presets")
+                        font.pixelSize: 15
+                        font.weight: Font.DemiBold
+                        color: theme.foreground
+                    }
+
+                    Label {
+                        text: qsTr("Switch presets when a window is focused")
+                        font.pixelSize: 12
+                        color: win.mutedText
+                    }
+                }
+
+                Switch {
+                    objectName: "windowRulesSwitch"
+                    checked: backend.windowRulesEnabled
+                    focusPolicy: Qt.NoFocus
+                    onToggled: backend.setWindowRulesEnabled(checked)
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 1
+                color: win.hairline
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 6
+
+                TextField {
+                    id: windowClassField
+                    objectName: "windowClassField"
+                    Layout.fillWidth: true
+                    placeholderText: qsTr("Window class (e.g. code)")
+                    font.pixelSize: 12
+                    onAccepted: {
+                        if (backend.addWindowRule(text, windowRulePresetCombo.currentText))
+                            text = ""
+                    }
+                }
+
+                ComboBox {
+                    id: windowRulePresetCombo
+                    objectName: "windowRulePresetCombo"
+                    Layout.preferredWidth: 124
+                    focusPolicy: Qt.NoFocus
+                    model: win.presetNames()
+                }
+
+                Button {
+                    objectName: "addWindowRuleButton"
+                    text: qsTr("Add")
+                    enabled: windowClassField.text.trim().length > 0 && windowRulePresetCombo.currentText.length > 0
+                    Material.roundedScale: theme.radius
+                    focusPolicy: Qt.NoFocus
+                    onClicked: {
+                        if (backend.addWindowRule(windowClassField.text, windowRulePresetCombo.currentText))
+                            windowClassField.text = ""
+                    }
+                }
+            }
+
+            Label {
+                visible: backend.windowRules.length === 0
+                Layout.fillWidth: true
+                text: qsTr("No window rules yet")
+                font.pixelSize: 12
+                color: win.mutedText
+                horizontalAlignment: Text.AlignHCenter
+                topPadding: 6
+                bottomPadding: 6
+            }
+
+            Repeater {
+                model: backend.windowRules
+                delegate: Rectangle {
+                    required property var modelData
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 34
+                    radius: 8
+                    color: win.tileRestSurface
+                    border.width: 1
+                    border.color: win.tileBorderRest
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 6
+                        spacing: 8
+
+                        Label {
+                            text: modelData.windowClass
+                            font.pixelSize: 12
+                            font.weight: Font.Medium
+                            color: theme.foreground
+                            elide: Text.ElideRight
+                            Layout.fillWidth: true
+                        }
+
+                        Label {
+                            text: "→"
+                            font.pixelSize: 12
+                            color: win.mutedText
+                        }
+
+                        Label {
+                            text: modelData.presetName
+                            font.pixelSize: 12
+                            color: theme.accent
+                            elide: Text.ElideRight
+                            Layout.maximumWidth: 120
+                        }
+
+                        ToolButton {
+                            Layout.preferredWidth: 24
+                            Layout.preferredHeight: 24
+                            padding: 0
+                            focusPolicy: Qt.NoFocus
+                            text: "×"
+                            font.pixelSize: 14
+                            Accessible.name: qsTr("Remove window rule")
+                            onClicked: backend.removeWindowRule(modelData.windowClass)
+                        }
                     }
                 }
             }

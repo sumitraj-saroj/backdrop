@@ -181,6 +181,7 @@ Backend::Backend(const QString &stateFile, const QString &soundsDir, bool enable
     : QObject(parent),
       m_mixer(enableAudioOutput, this),
       m_duckMonitor(this),
+      m_lockMonitor(this),
       m_picker(this),
       m_stateFile(stateFile.isEmpty() ? defaultStatePath() : stateFile),
       m_soundsDir(resolveSoundsDirectory(soundsDir)),
@@ -286,10 +287,26 @@ Backend::Backend(const QString &stateFile, const QString &soundsDir, bool enable
         emit duckingChanged();
     });
 
+    connect(&m_lockMonitor, &SessionLockMonitor::lockedChanged, this, [this](bool locked) {
+        if (!m_pauseOnLock)
+            return;
+        if (locked) {
+            if (m_playing) {
+                m_pausedByLock = true;
+                pauseWithFade(180);
+            }
+        } else if (m_pausedByLock) {
+            m_pausedByLock = false;
+            if (!m_playing && activeCount() > 0)
+                play();
+        }
+    });
+
     loadState();
     if (m_presets.empty())
         seedDefaultPresets();
     m_duckMonitor.setEnabled(m_duckingEnabled);
+    m_lockMonitor.setEnabled(m_pauseOnLock);
     syncMixerAll();
 
     if (m_autoplay && activeCount() > 0)
@@ -345,6 +362,18 @@ QVariantList Backend::recentMixes() const {
             {"index", i},
             {"label", r.label},
             {"soundCount", static_cast<int>(r.volumes.size())},
+        });
+    }
+    return list;
+}
+
+QVariantList Backend::windowRules() const {
+    QVariantList list;
+    list.reserve(static_cast<qsizetype>(m_windowRules.size()));
+    for (const auto &rule : m_windowRules) {
+        list.append(QVariantMap{
+            {"windowClass", rule.windowClass},
+            {"presetName", rule.presetName},
         });
     }
     return list;
@@ -450,6 +479,103 @@ bool Backend::applyPresetByIndex(int index) {
     if (index < 0 || index >= static_cast<int>(m_presets.size()))
         return false;
     return applyPreset(m_presets[static_cast<size_t>(index)].name);
+}
+
+bool Backend::applyNextPreset() {
+    if (m_presets.empty())
+        return false;
+    int current = -1;
+    for (int i = 0; i < static_cast<int>(m_presets.size()); ++i) {
+        if (m_presets[static_cast<size_t>(i)].name.compare(m_currentPreset, Qt::CaseInsensitive) == 0) {
+            current = i;
+            break;
+        }
+    }
+    const int next = current < 0 ? 0 : (current + 1) % static_cast<int>(m_presets.size());
+    return applyPreset(m_presets[static_cast<size_t>(next)].name);
+}
+
+bool Backend::applyPreviousPreset() {
+    if (m_presets.empty())
+        return false;
+    int current = -1;
+    for (int i = 0; i < static_cast<int>(m_presets.size()); ++i) {
+        if (m_presets[static_cast<size_t>(i)].name.compare(m_currentPreset, Qt::CaseInsensitive) == 0) {
+            current = i;
+            break;
+        }
+    }
+    const int count = static_cast<int>(m_presets.size());
+    const int prev = current < 0 ? (count - 1) : (current - 1 + count) % count;
+    return applyPreset(m_presets[static_cast<size_t>(prev)].name);
+}
+
+void Backend::setWindowRulesEnabled(bool enabled) {
+    if (m_windowRulesEnabled == enabled)
+        return;
+    m_windowRulesEnabled = enabled;
+    emit windowRulesChanged();
+    scheduleSave();
+}
+
+bool Backend::addWindowRule(const QString &windowClass, const QString &presetName) {
+    const QString cls = windowClass.trimmed();
+    const QString preset = presetName.trimmed();
+    if (cls.isEmpty() || preset.isEmpty())
+        return false;
+    for (auto &rule : m_windowRules) {
+        if (rule.windowClass.compare(cls, Qt::CaseInsensitive) == 0) {
+            rule.windowClass = cls;
+            rule.presetName = preset;
+            emit windowRulesChanged();
+            scheduleSave();
+            return true;
+        }
+    }
+    m_windowRules.push_back(WindowRule{cls, preset});
+    emit windowRulesChanged();
+    scheduleSave();
+    return true;
+}
+
+void Backend::removeWindowRule(const QString &windowClass) {
+    const QString cls = windowClass.trimmed();
+    const auto prevSize = m_windowRules.size();
+    m_windowRules.erase(std::remove_if(m_windowRules.begin(), m_windowRules.end(),
+                                       [&](const WindowRule &r) {
+                                           return r.windowClass.compare(cls, Qt::CaseInsensitive) == 0;
+                                       }),
+                        m_windowRules.end());
+    if (m_windowRules.size() == prevSize)
+        return;
+    emit windowRulesChanged();
+    scheduleSave();
+}
+
+void Backend::handleActiveWindowClass(const QString &windowClass) {
+    if (!m_windowRulesEnabled)
+        return;
+    const QString cls = windowClass.trimmed();
+    if (cls.isEmpty())
+        return;
+    for (const auto &rule : m_windowRules) {
+        if (rule.windowClass.compare(cls, Qt::CaseInsensitive) == 0) {
+            if (m_currentPreset.compare(rule.presetName, Qt::CaseInsensitive) != 0)
+                applyPreset(rule.presetName);
+            return;
+        }
+    }
+}
+
+void Backend::setPauseOnLock(bool enabled) {
+    if (m_pauseOnLock == enabled)
+        return;
+    m_pauseOnLock = enabled;
+    m_lockMonitor.setEnabled(m_pauseOnLock);
+    if (!m_pauseOnLock)
+        m_pausedByLock = false;
+    emit pauseOnLockChanged();
+    scheduleSave();
 }
 
 bool Backend::savePreset(const QString &name) {
@@ -650,6 +776,7 @@ void Backend::togglePlayback() {
 }
 
 void Backend::play() {
+    m_pausedByLock = false;
     if (activeCount() == 0 && !m_model.items().empty()) {
         m_model.items()[0].active = true;
         m_model.notifyRow(0, {SoundModel::ActiveRole});
@@ -686,6 +813,7 @@ void Backend::pauseWithFade(int fadeMs) {
 }
 
 void Backend::stopAll() {
+    m_pausedByLock = false;
     cancelSleepTimer();
     if (activeCount() > 0 && m_currentPreset.isEmpty())
         recordRecentMix();
@@ -1469,6 +1597,8 @@ QByteArray Backend::statusJson() const {
         {"focusLongBreakInterval", m_focusLongBreakInterval},
         {"activeCount", activeCount()},
         {"currentPreset", m_currentPreset},
+        {"windowRulesEnabled", m_windowRulesEnabled},
+        {"pauseOnLock", m_pauseOnLock},
         {"activeSounds", active},
     };
     return QJsonDocument(root).toJson(QJsonDocument::Compact);
@@ -1662,6 +1792,22 @@ void Backend::loadState() {
     }
     if (root.contains("currentPreset") && root["currentPreset"].isString())
         m_currentPreset = root["currentPreset"].toString();
+    if (root.contains("windowRulesEnabled") && root["windowRulesEnabled"].isBool())
+        m_windowRulesEnabled = root["windowRulesEnabled"].toBool();
+    if (root.contains("windowRules") && root["windowRules"].isArray()) {
+        m_windowRules.clear();
+        for (const QJsonValue &val : root["windowRules"].toArray()) {
+            if (!val.isObject())
+                continue;
+            const QJsonObject rObj = val.toObject();
+            const QString cls = rObj["windowClass"].toString().trimmed();
+            const QString preset = rObj["presetName"].toString().trimmed();
+            if (!cls.isEmpty() && !preset.isEmpty())
+                m_windowRules.push_back(WindowRule{cls, preset});
+        }
+    }
+    if (root.contains("pauseOnLock") && root["pauseOnLock"].isBool())
+        m_pauseOnLock = root["pauseOnLock"].toBool();
 }
 
 void Backend::scheduleSave() {
@@ -1725,11 +1871,22 @@ void Backend::saveStateNow() {
     for (auto it = m_oneShotEvents.constBegin(); it != m_oneShotEvents.constEnd(); ++it)
         oneShotEventsObj[it.key()] = it.value();
 
+    QJsonArray windowRulesArr;
+    for (const auto &rule : m_windowRules) {
+        windowRulesArr.append(QJsonObject{
+            {"windowClass", rule.windowClass},
+            {"presetName", rule.presetName},
+        });
+    }
+
     const QJsonObject root{
         {"version", 1},
         {"masterVolume", m_masterVolume},
         {"warmth", m_warmth},
         {"duckingEnabled", m_duckingEnabled},
+        {"pauseOnLock", m_pauseOnLock},
+        {"windowRulesEnabled", m_windowRulesEnabled},
+        {"windowRules", windowRulesArr},
         {"autoplay", m_autoplay},
         {"keepPlayingOnClose", m_keepPlayingOnClose},
         {"reduceMotion", m_reduceMotion},

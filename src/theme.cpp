@@ -75,22 +75,43 @@ Theme::Theme(const QString &directory, QObject *parent, const QString &hyprctl, 
         }
     });
 
-    // Hyprland announces a reload on its event socket once the new values are
-    // in effect (a theme switch, the user's own config), so ask again then
-    // rather than polling.
+    m_activeWindowTimeout.setSingleShot(true);
+    m_activeWindowTimeout.setInterval(500);
+    connect(&m_activeWindowTimeout, &QTimer::timeout, &m_activeWindowProcess, &QProcess::kill);
+    connect(&m_activeWindowProcess, &QProcess::errorOccurred, this, [this] { m_activeWindowTimeout.stop(); });
+    connect(&m_activeWindowProcess, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
+        m_activeWindowTimeout.stop();
+        if (code == 0 && status == QProcess::NormalExit) {
+            const QJsonObject obj = QJsonDocument::fromJson(m_activeWindowProcess.readAllStandardOutput()).object();
+            updateActiveWindowClass(obj.value(QStringLiteral("class")).toString().trimmed());
+        }
+    });
+
+    // Hyprland announces reloads and active-window changes on its event socket,
+    // so react to both without polling.
     const QString events = !hyprlandEvents.isEmpty() ? hyprlandEvents
                          : hyprland ? qEnvironmentVariable("XDG_RUNTIME_DIR") + "/hypr/"
                                           + qEnvironmentVariable("HYPRLAND_INSTANCE_SIGNATURE") + "/.socket2.sock"
                                     : QString();
     connect(&m_events, &QLocalSocket::readyRead, this, [this] {
-        while (m_events.canReadLine())
-            if (m_events.readLine().startsWith("configreloaded>>"))
+        while (m_events.canReadLine()) {
+            const QByteArray line = m_events.readLine();
+            if (line.startsWith("configreloaded>>")) {
                 refreshRounding();
+            } else if (line.startsWith("activewindow>>")) {
+                const QByteArray payload = line.mid(14).trimmed();
+                const int comma = payload.indexOf(',');
+                const QString cls = QString::fromUtf8(comma >= 0 ? payload.left(comma) : payload).trimmed();
+                updateActiveWindowClass(cls);
+            }
+        }
     });
-    // Asked again on every connection, since a reload may have come between.
+    // Asked again on every connection, since a reload or focus change may have come between.
     connect(&m_events, &QLocalSocket::connected, this, [this] {
         m_reconnect.setInterval(1000);
         refreshRounding();
+        if (m_watchActiveWindow)
+            refreshActiveWindow();
     });
     // A socket that can't be reached or drops is tried again, less often each time.
     m_reconnect.setSingleShot(true);
@@ -112,10 +133,23 @@ Theme::~Theme() {
     // Nothing reconnects or asks again while the members go.
     m_events.disconnect();
     m_roundingProcess.disconnect();
+    m_activeWindowProcess.disconnect();
     if (m_roundingProcess.state() != QProcess::NotRunning) {
         m_roundingProcess.kill();
         m_roundingProcess.waitForFinished(1000);
     }
+    if (m_activeWindowProcess.state() != QProcess::NotRunning) {
+        m_activeWindowProcess.kill();
+        m_activeWindowProcess.waitForFinished(1000);
+    }
+}
+
+void Theme::setWatchActiveWindow(bool enabled) {
+    if (m_watchActiveWindow == enabled)
+        return;
+    m_watchActiveWindow = enabled;
+    if (m_watchActiveWindow)
+        refreshActiveWindow();
 }
 
 void Theme::refreshRounding() {
@@ -128,6 +162,20 @@ void Theme::refreshRounding() {
     }
     m_roundingProcess.start(m_hyprctl, {"-j", "getoption", "decoration:rounding"});
     m_roundingTimeout.start();
+}
+
+void Theme::refreshActiveWindow() {
+    if (m_hyprctl.isEmpty() || m_activeWindowProcess.state() != QProcess::NotRunning)
+        return;
+    m_activeWindowProcess.start(m_hyprctl, {"-j", "activewindow"});
+    m_activeWindowTimeout.start();
+}
+
+void Theme::updateActiveWindowClass(const QString &windowClass) {
+    if (windowClass == m_activeWindowClass)
+        return;
+    m_activeWindowClass = windowClass;
+    emit activeWindowClassChanged(m_activeWindowClass);
 }
 
 // Every `key = "#rrggbb"` in a colors.toml, quoted or bare, with or without a

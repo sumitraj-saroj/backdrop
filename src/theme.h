@@ -20,6 +20,7 @@ class Theme : public QObject {
     Q_PROPERTY(QVariantMap colors READ colors NOTIFY changed)
     Q_PROPERTY(bool light READ light NOTIFY changed)
     Q_PROPERTY(int radius READ radius NOTIFY changed)
+    Q_PROPERTY(QString activeWindowClass READ activeWindowClass NOTIFY activeWindowClassChanged)
 
 public:
     // Tests pass a temp directory, a fake hyprctl, and their own event socket.
@@ -34,6 +35,8 @@ public:
     QVariantMap colors() const;
     bool light() const { return m_light; }
     int radius() const { return m_radius; }
+    QString activeWindowClass() const { return m_activeWindowClass; }
+    void setWatchActiveWindow(bool enabled);
 
     struct Palette {
         QHash<QString, QColor> colors;
@@ -43,11 +46,14 @@ public:
 
 signals:
     void changed();
+    void activeWindowClassChanged(const QString &windowClass);
 
 private:
     QColor color(const QString &key) const;
     void reload();
     void refreshRounding();
+    void refreshActiveWindow();
+    void updateActiveWindowClass(const QString &windowClass);
 
     QString m_directory;
     QHash<QString, QColor> m_colors;
@@ -59,6 +65,10 @@ private:
     bool m_roundingAgain = false;
     QProcess m_roundingProcess;
     QTimer m_roundingTimeout;
+    bool m_watchActiveWindow = false;
+    QString m_activeWindowClass;
+    QProcess m_activeWindowProcess;
+    QTimer m_activeWindowTimeout;
     QLocalSocket m_events;
     QTimer m_reconnect;
 };

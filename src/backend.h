@@ -11,6 +11,7 @@
 #include "mixer.h"
 #include "mpris.h"
 #include "portalfilepicker.h"
+#include "sessionlock.h"
 
 struct SoundItem {
     QString id;
@@ -94,6 +95,11 @@ struct RecentMix {
     QHash<QString, double> volumes;
 };
 
+struct WindowRule {
+    QString windowClass;
+    QString presetName;
+};
+
 class Backend : public QObject {
     Q_OBJECT
     friend class BackdropTests;
@@ -140,6 +146,9 @@ class Backend : public QObject {
     Q_PROPERTY(bool wakeEnabled READ wakeEnabled NOTIFY wakeChanged)
     Q_PROPERTY(int wakeHour READ wakeHour NOTIFY wakeChanged)
     Q_PROPERTY(int wakeMinute READ wakeMinute NOTIFY wakeChanged)
+    Q_PROPERTY(bool windowRulesEnabled READ windowRulesEnabled NOTIFY windowRulesChanged)
+    Q_PROPERTY(QVariantList windowRules READ windowRules NOTIFY windowRulesChanged)
+    Q_PROPERTY(bool pauseOnLock READ pauseOnLock NOTIFY pauseOnLockChanged)
 
 public:
     explicit Backend(const QString &stateFile = {}, const QString &soundsDir = {},
@@ -189,8 +198,12 @@ public:
     bool wakeEnabled() const { return m_wakeEnabled; }
     int wakeHour() const { return m_wakeHour; }
     int wakeMinute() const { return m_wakeMinute; }
+    bool windowRulesEnabled() const { return m_windowRulesEnabled; }
+    QVariantList windowRules() const;
+    bool pauseOnLock() const { return m_pauseOnLock; }
     AudioMixer *mixer() { return &m_mixer; }
     MprisDuckMonitor *duckMonitor() { return &m_duckMonitor; }
+    SessionLockMonitor *lockMonitor() { return &m_lockMonitor; }
 
     Q_INVOKABLE void togglePlayback();
     Q_INVOKABLE void play();
@@ -239,9 +252,16 @@ public:
     Q_INVOKABLE void setWindowSize(int width, int height);
     Q_INVOKABLE bool applyPreset(const QString &name);
     Q_INVOKABLE bool applyPresetByIndex(int index);
+    Q_INVOKABLE bool applyNextPreset();
+    Q_INVOKABLE bool applyPreviousPreset();
     Q_INVOKABLE bool savePreset(const QString &name);
     Q_INVOKABLE void deletePreset(const QString &name);
     Q_INVOKABLE void togglePresetFavorite(const QString &name);
+    Q_INVOKABLE void setWindowRulesEnabled(bool enabled);
+    Q_INVOKABLE bool addWindowRule(const QString &windowClass, const QString &presetName);
+    Q_INVOKABLE void removeWindowRule(const QString &windowClass);
+    Q_INVOKABLE void handleActiveWindowClass(const QString &windowClass);
+    Q_INVOKABLE void setPauseOnLock(bool enabled);
     Q_INVOKABLE bool applyRecentMix(int index);
     Q_INVOKABLE void clearRecentMixes();
     Q_INVOKABLE void pickCustomSound();
@@ -280,6 +300,8 @@ signals:
     void sleepConfigChanged();
     void sleepModeChanged();
     void wakeChanged();
+    void windowRulesChanged();
+    void pauseOnLockChanged();
 
 private:
     void loadState();
@@ -304,6 +326,7 @@ private:
     SoundFilterModel m_filterModel;
     AudioMixer m_mixer;
     MprisDuckMonitor m_duckMonitor;
+    SessionLockMonitor m_lockMonitor;
     PortalFilePicker m_picker;
     QString m_stateFile;
     QString m_soundsDir;
@@ -345,6 +368,10 @@ private:
     int m_windowHeight = 810;
     std::vector<SoundPreset> m_presets;
     std::vector<RecentMix> m_recentMixes;
+    std::vector<WindowRule> m_windowRules;
+    bool m_windowRulesEnabled = false;
+    bool m_pauseOnLock = false;
+    bool m_pausedByLock = false;
     QString m_currentPreset;
 
     QTimer m_saveTimer;
