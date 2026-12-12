@@ -38,9 +38,12 @@ public:
     void registerChannel(const QString &id, const QString &filePath, NoiseKind noise = NoiseKind::None);
     void removeChannel(const QString &id);
     void setChannelState(const QString &id, bool active, float volume, int fadeDurationMs = 180);
+    void setChannelTone(const QString &id, float pan, float distance);
     void registerOneShot(const QString &id, const QString &filePath);
     void triggerOneShot(const QString &id, float gain = 0.5f, float pan = 0.0f);
     void setMasterVolume(float volume);
+    void setWarmth(float warmth);
+    void setDuckingFactor(float factor);
     void setPlaying(bool playing, int fadeDurationMs = 180);
 
     bool isAudioRunning() const;
@@ -51,6 +54,10 @@ public:
     QString channelError(const QString &id) const;
     size_t channelFrameCount(const QString &id) const;
     float channelVolume(const QString &id) const;
+    float channelPan(const QString &id) const;
+    float channelDistance(const QString &id) const;
+    float warmth() const;
+    float duckingTarget() const;
 
     // Renders interleaved stereo float32 frames into out (size = frames * 2).
     // Returns true if audio is still active or fading out.
@@ -81,6 +88,13 @@ private:
         float volume = 0.5f;
         float currentGain = 0.0f;
         float fadeStep = 1.0f / (0.18f * SampleRate);
+        float pan = 0.0f;
+        float panGainL = 1.0f;
+        float panGainR = 1.0f;
+        float distance = 0.0f;
+        float lpAlpha = 1.0f;
+        float lpL = 0.0f;
+        float lpR = 0.0f;
         bool loaded = false;
         bool decoding = false;
         uint64_t generation = 0;
@@ -139,6 +153,12 @@ private:
     float m_masterVolume = 0.8f;
     float m_currentMasterGain = 0.0f;
     float m_masterStepPerSample = 1.0f / (0.18f * SampleRate);
+    float m_warmth = 0.0f;
+    float m_warmthAlpha = 1.0f;
+    float m_warmthLpL = 0.0f;
+    float m_warmthLpR = 0.0f;
+    float m_targetDuckGain = 1.0f;
+    float m_currentDuckGain = 1.0f;
     bool m_notifiedFadeOut = false;
 
     std::mutex m_decodeMutex;

@@ -56,7 +56,25 @@ private:
 namespace {
 
 constexpr float kChannelFadeStep = 1.0f / (0.18f * AudioMixer::SampleRate);
+constexpr float kDuckStep = 1.0f / (0.35f * AudioMixer::SampleRate);
 constexpr float kInvInt16 = 1.0f / 32768.0f;
+constexpr float kPi = 3.14159265358979323846f;
+
+float lowPassAlphaForCutoff(float cutoffHz) {
+    return std::clamp(1.0f - std::exp(-2.0f * kPi * cutoffHz / AudioMixer::SampleRate), 0.01f, 1.0f);
+}
+
+std::pair<float, float> constantPowerPanGains(float pan) {
+    constexpr float kQuarterPi = 0.7853981633974483f;
+    constexpr float kSqrt2 = 1.4142135623730951f;
+    const float p = std::clamp(pan, -1.0f, 1.0f);
+    if (p <= -0.9999f)
+        return {kSqrt2, 0.0f};
+    if (p >= 0.9999f)
+        return {0.0f, kSqrt2};
+    const float angle = (p + 1.0f) * kQuarterPi;
+    return {std::cos(angle) * kSqrt2, std::sin(angle) * kSqrt2};
+}
 
 float nextWhite(uint32_t &state) {
     // xorshift32: fast, deterministic, zero-allocation PRNG for audio thread.
@@ -157,6 +175,32 @@ void AudioMixer::setChannelState(const QString &id, bool active, float volume, i
         ensureSinkStarted();
 }
 
+void AudioMixer::setChannelTone(const QString &id, float pan, float distance) {
+    const float clampedPan = std::clamp(pan, -1.0f, 1.0f);
+    const float clampedDist = std::clamp(distance, 0.0f, 1.0f);
+
+    const auto [rawL, rawR] = constantPowerPanGains(clampedPan);
+    const float distAtten = 1.0f - 0.25f * clampedDist;
+    const float panL = rawL * distAtten;
+    const float panR = rawR * distAtten;
+
+    const float lpAlpha = clampedDist <= 0.001f
+        ? 1.0f
+        : lowPassAlphaForCutoff(18000.0f * std::pow(700.0f / 18000.0f, clampedDist));
+
+    QMutexLocker lock(&m_mutex);
+    for (auto &ch : m_channels) {
+        if (ch.id != id)
+            continue;
+        ch.pan = clampedPan;
+        ch.panGainL = panL;
+        ch.panGainR = panR;
+        ch.distance = clampedDist;
+        ch.lpAlpha = lpAlpha;
+        break;
+    }
+}
+
 void AudioMixer::registerOneShot(const QString &id, const QString &filePath) {
     QMutexLocker lock(&m_mutex);
     for (auto &sample : m_oneShotSamples) {
@@ -181,11 +225,9 @@ void AudioMixer::triggerOneShot(const QString &id, float gain, float pan) {
     if (clampedGain <= 0.0001f)
         return;
 
-    constexpr float kQuarterPi = 0.7853981633974483f;
-    constexpr float kSqrt2 = 1.4142135623730951f;
-    const float angle = (clampedPan + 1.0f) * kQuarterPi;
-    const float gainL = clampedGain * std::cos(angle) * kSqrt2;
-    const float gainR = clampedGain * std::sin(angle) * kSqrt2;
+    const auto [rawL, rawR] = constantPowerPanGains(clampedPan);
+    const float gainL = clampedGain * rawL;
+    const float gainR = clampedGain * rawR;
 
     QString pathToLoad;
     bool needsLoad = false;
@@ -225,6 +267,21 @@ void AudioMixer::triggerOneShot(const QString &id, float gain, float pan) {
 void AudioMixer::setMasterVolume(float volume) {
     QMutexLocker lock(&m_mutex);
     m_masterVolume = std::clamp(volume, 0.0f, 1.0f);
+}
+
+void AudioMixer::setWarmth(float warmth) {
+    const float clamped = std::clamp(warmth, 0.0f, 1.0f);
+    const float alpha = clamped <= 0.001f
+        ? 1.0f
+        : lowPassAlphaForCutoff(18000.0f * std::pow(1400.0f / 18000.0f, clamped));
+    QMutexLocker lock(&m_mutex);
+    m_warmth = clamped;
+    m_warmthAlpha = alpha;
+}
+
+void AudioMixer::setDuckingFactor(float factor) {
+    QMutexLocker lock(&m_mutex);
+    m_targetDuckGain = std::clamp(factor, 0.1f, 1.0f);
 }
 
 void AudioMixer::setPlaying(bool playing, int fadeDurationMs) {
@@ -325,6 +382,34 @@ float AudioMixer::channelVolume(const QString &id) const {
             return ch.volume;
     }
     return 0.0f;
+}
+
+float AudioMixer::channelPan(const QString &id) const {
+    QMutexLocker lock(&m_mutex);
+    for (const auto &ch : m_channels) {
+        if (ch.id == id)
+            return ch.pan;
+    }
+    return 0.0f;
+}
+
+float AudioMixer::channelDistance(const QString &id) const {
+    QMutexLocker lock(&m_mutex);
+    for (const auto &ch : m_channels) {
+        if (ch.id == id)
+            return ch.distance;
+    }
+    return 0.0f;
+}
+
+float AudioMixer::warmth() const {
+    QMutexLocker lock(&m_mutex);
+    return m_warmth;
+}
+
+float AudioMixer::duckingTarget() const {
+    QMutexLocker lock(&m_mutex);
+    return m_targetDuckGain;
 }
 
 void AudioMixer::applyLoopCrossfade(std::vector<int16_t> &pcm, int crossfadeFrames) {
@@ -625,6 +710,11 @@ bool AudioMixer::renderFrames(float *out, int frames) {
             else if (m_currentMasterGain > targetMaster)
                 m_currentMasterGain = std::max(targetMaster, m_currentMasterGain - m_masterStepPerSample);
 
+            if (m_currentDuckGain < m_targetDuckGain)
+                m_currentDuckGain = std::min(m_targetDuckGain, m_currentDuckGain + kDuckStep);
+            else if (m_currentDuckGain > m_targetDuckGain)
+                m_currentDuckGain = std::max(m_targetDuckGain, m_currentDuckGain - kDuckStep);
+
             float mixL = 0.0f;
             float mixR = 0.0f;
 
@@ -640,16 +730,28 @@ bool AudioMixer::renderFrames(float *out, int frames) {
                     if (ch.currentGain <= 0.00001f)
                         continue;
 
+                    float sL = 0.0f;
+                    float sR = 0.0f;
                     if (ch.noise != NoiseKind::None) {
-                        mixL += nextNoiseSample(ch.noise, ch.noiseL) * ch.currentGain;
-                        mixR += nextNoiseSample(ch.noise, ch.noiseR) * ch.currentGain;
+                        sL = nextNoiseSample(ch.noise, ch.noiseL);
+                        sR = nextNoiseSample(ch.noise, ch.noiseR);
                     } else if (!ch.pcm.empty()) {
                         const size_t totalFrames = ch.pcm.size() / Channels;
                         const size_t idx = ch.frameCursor * Channels;
-                        mixL += static_cast<float>(ch.pcm[idx]) * kInvInt16 * ch.currentGain;
-                        mixR += static_cast<float>(ch.pcm[idx + 1]) * kInvInt16 * ch.currentGain;
+                        sL = static_cast<float>(ch.pcm[idx]) * kInvInt16;
+                        sR = static_cast<float>(ch.pcm[idx + 1]) * kInvInt16;
                         ch.frameCursor = (ch.frameCursor + 1) % totalFrames;
                     }
+
+                    if (ch.lpAlpha < 0.999f) {
+                        ch.lpL += ch.lpAlpha * (sL - ch.lpL);
+                        ch.lpR += ch.lpAlpha * (sR - ch.lpR);
+                        sL = ch.lpL;
+                        sR = ch.lpR;
+                    }
+
+                    mixL += sL * ch.currentGain * ch.panGainL;
+                    mixR += sR * ch.currentGain * ch.panGainR;
                 }
 
                 for (auto &shot : m_activeOneShots) {
@@ -663,9 +765,17 @@ bool AudioMixer::renderFrames(float *out, int frames) {
                 }
             }
 
+            if (m_warmthAlpha < 0.999f) {
+                m_warmthLpL += m_warmthAlpha * (mixL - m_warmthLpL);
+                m_warmthLpR += m_warmthAlpha * (mixR - m_warmthLpR);
+                mixL = m_warmthLpL;
+                mixR = m_warmthLpR;
+            }
+
             constexpr float kMakeupGain = 1.65f;
-            out[static_cast<size_t>(i) * 2] = softClip(mixL * m_currentMasterGain * kMakeupGain);
-            out[static_cast<size_t>(i) * 2 + 1] = softClip(mixR * m_currentMasterGain * kMakeupGain);
+            const float gain = m_currentMasterGain * m_currentDuckGain * kMakeupGain;
+            out[static_cast<size_t>(i) * 2] = softClip(mixL * gain);
+            out[static_cast<size_t>(i) * 2 + 1] = softClip(mixR * gain);
         }
 
         m_activeOneShots.erase(
