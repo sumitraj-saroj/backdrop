@@ -15,3 +15,11 @@ White noise, pink noise, and brown noise are generated in real time by the audio
 | `cafe.ogg` | Cafe Chatter | stephan | Public Domain | https://soundbible.com/1664-Restaurant-Ambiance.html | 2026-12-13 |
 | `crickets.ogg` | Night Crickets | Lisa Redfern | Public Domain | https://soundbible.com/2083-Crickets-Chirping-At-Night.html | 2026-12-13 |
 | `river.ogg` | Flowing River | gluckose | CC0 1.0 | https://freesound.org/people/gluckose/sounds/333987/ | 2026-12-13 |
+
+## One-Shot Layer Samples (`sounds/oneshots/`)
+
+| File | Event | Author | License | Source URL | Date Checked |
+|---|---|---|---|---|---|
+| `oneshots/distant_thunder.ogg` | Distant Thunder | Caesar | Public Domain | https://commons.wikimedia.org/wiki/File:Rain_and_thunder.ogg | 2026-12-13 |
+| `oneshots/bird_call.ogg` | Bird Call | jc | Public Domain | https://commons.wikimedia.org/wiki/File:Bird_singing.ogg | 2026-12-13 |
+| `oneshots/cricket_burst.ogg` | Cricket Burst | Lisa Redfern | Public Domain | https://soundbible.com/2083-Crickets-Chirping-At-Night.html | 2026-12-13 |
