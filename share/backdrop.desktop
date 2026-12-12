@@ -1,9 +1,13 @@
 [Desktop Entry]
 Type=Application
 Name=Backdrop
-Comment=One line on what it does
-Exec=backdrop %f
+Name[da]=Backdrop
+Name[ar]=Backdrop
+Comment=Calm ambient sound mixer
+Comment[da]=Rolig mikser til baggrundslyde
+Comment[ar]=خلاط هادئ للأصوات المحيطة
+Exec=backdrop
 Icon=backdrop
+Categories=AudioVideo;Audio;Utility;
 Terminal=false
-Categories=Utility;
-StartupWMClass=backdrop
+StartupNotify=true
