@@ -1,0 +1,85 @@
+# Backdrop
+
+A calm, lightweight ambient sound mixer built for [Omarchy](https://omarchy.org/).
+
+![Backdrop](docs/screenshot.png)
+
+## Features
+
+- **12 ambient sounds** grouped into **Nature** (Rain, Thunderstorm, Wind, Ocean Waves, Forest Birds, Campfire, Cafe Chatter, Night Crickets, Flowing River) and **Noise** (real-time White, Pink, and Brown noise).
+- **Custom float PCM mixer** over a single PipeWire/ALSA stream (`QAudioSink` + `libsndfile`) with sample-accurate gapless looping and smooth click-free fade in/out. The audio sink is opened lazily and closed when paused for 0% idle CPU.
+- **Live Omarchy theming**: follows `~/.local/state/omarchy/current/theme/colors.toml` (light and dark palettes, readable accent foregrounds) and Hyprland's `decoration:rounding` via its event socket, with no restart.
+- **Live Omarchy language**: follows `~/.config/omarchy/language` with English (`en`), Danish (`da`), and Arabic (`ar`, full RTL mirroring).
+- **Sleep timer**: 15 / 30 / 45 / 60 minute presets with a smooth 5-second fade-out.
+- **MPRIS2 integration**: exposes `org.mpris.MediaPlayer2.backdrop` so media keys and the Omarchy bar can pause/resume and display the active mix.
+- **CLI control**: `backdrop --toggle`, `--play`, `--pause`, `--stop`, `--status [--json]`, `--version`.
+- **State persistence**: atomically saves your mix, volumes, autoplay preference, and window size to `$XDG_CONFIG_HOME/backdrop/state.json`. Restores paused by default unless Autoplay is enabled.
+
+## Keyboard Shortcuts
+
+| Key | Action |
+|---|---|
+| `Space` | Play or pause |
+| `Up` / `Down` (or `K` / `J`) | Select a sound |
+| `Enter` | Toggle selected sound |
+| `Left` / `Right` (or `H` / `L`) | Adjust selected sound volume |
+| `+` / `-` | Adjust master volume |
+| `X` | Stop and clear all active sounds |
+| `T` | Open or close sleep timer |
+| `?` | Show or hide shortcuts |
+| `Q` | Quit |
+
+## Build & Install
+
+Dependencies on Arch / Omarchy (all pre-installed on Omarchy):
+`base-devel`, `cmake`, `qt6-base`, `qt6-declarative`, `qt6-multimedia`, `qt6-svg`, `qt6-wayland`, `libsndfile`.
+
+```bash
+# Build
+./bin/build
+
+# Run offscreen tests
+./bin/test
+
+# Install per-user to ~/.local (adds Backdrop to the Omarchy app launcher)
+cmake --install build --prefix ~/.local
+```
+
+### Uninstall
+
+```bash
+xargs rm -f < build/install_manifest.txt
+```
+
+Your saved mix in `~/.config/backdrop/state.json` is left untouched. Remove `~/.config/backdrop/` to delete it as well.
+
+### Run from Source
+
+```bash
+./build/backdrop
+```
+
+## Hyprland Keybinding
+
+Bind a key in `~/.config/hypr/bindings.lua` to toggle Backdrop playback from anywhere:
+
+```lua
+o.bind("SUPER ALT, B", "Toggle Backdrop", "exec", "backdrop --toggle")
+```
+
+## Contributing Translations
+
+Translations live in `src/i18n/<code>.json`, keyed by the canonical English strings in `src/i18n/en.json`. To add a language:
+
+1. Copy `src/i18n/en.json` to `src/i18n/<code>.json` and translate the values (keeping `%1`, `%Ln`, and CLDR plural categories for counted strings).
+2. Register the file in `src/resources.qrc`.
+3. Add `Name[<code>]` and `Comment[<code>]` to `share/backdrop.desktop`.
+4. Run `./bin/test` — the catalog tests automatically verify every key, placeholder, and plural form.
+
+## Sound Credits
+
+All bundled audio files are strictly **CC0 1.0 Universal** or **Public Domain**. See [`sounds/LICENSES.md`](sounds/LICENSES.md) for the full source URL, author, license, and verification date of every sound.
+
+## License
+
+GPL-3.0-or-later. See [`LICENSE`](LICENSE).
