@@ -154,6 +154,8 @@ Backend::Backend(const QString &stateFile, const QString &soundsDir, bool enable
     });
 
     loadState();
+    if (m_presets.empty())
+        seedDefaultPresets();
     syncMixerAll();
 
     if (m_autoplay && activeCount() > 0)
@@ -183,6 +185,107 @@ QString Backend::activeSummary() const {
             names << SoundModel::translatedName(item.id);
     }
     return names.join(", ");
+}
+
+QVariantList Backend::presets() const {
+    QVariantList list;
+    list.reserve(static_cast<qsizetype>(m_presets.size()));
+    for (const auto &p : m_presets) {
+        list.append(QVariantMap{
+            {"name", p.name},
+            {"soundCount", static_cast<int>(p.volumes.size())},
+        });
+    }
+    return list;
+}
+
+void Backend::seedDefaultPresets() {
+    m_presets = {
+        {tr("Deep Focus"), {{"rain", 0.55}, {"brown_noise", 0.40}}},
+        {tr("Rainy Cafe"), {{"rain", 0.50}, {"cafe", 0.45}}},
+        {tr("Campfire Night"), {{"campfire", 0.65}, {"crickets", 0.45}, {"wind", 0.30}}},
+        {tr("Sleep"), {{"ocean", 0.55}, {"pink_noise", 0.35}}},
+    };
+}
+
+bool Backend::applyPreset(const QString &name) {
+    const QString trimmed = name.trimmed();
+    for (const auto &preset : m_presets) {
+        if (preset.name.compare(trimmed, Qt::CaseInsensitive) != 0)
+            continue;
+
+        for (size_t i = 0; i < m_model.items().size(); ++i) {
+            auto &item = m_model.items()[i];
+            const auto it = preset.volumes.constFind(item.id);
+            const bool active = it != preset.volumes.constEnd();
+            item.active = active;
+            if (active)
+                item.volume = std::clamp(it.value(), 0.0, 1.0);
+            m_mixer.setChannelState(item.id, item.active, static_cast<float>(item.volume));
+            m_model.notifyRow(static_cast<int>(i), {SoundModel::ActiveRole, SoundModel::VolumeRole});
+        }
+
+        m_currentPreset = preset.name;
+        emit activeCountChanged();
+        emit presetsChanged();
+        scheduleSave();
+
+        if (!m_playing && activeCount() > 0) {
+            m_playing = true;
+            m_mixer.setPlaying(true, 180);
+            emit playingChanged();
+        }
+        return true;
+    }
+    return false;
+}
+
+bool Backend::applyPresetByIndex(int index) {
+    if (index < 0 || index >= static_cast<int>(m_presets.size()))
+        return false;
+    return applyPreset(m_presets[static_cast<size_t>(index)].name);
+}
+
+bool Backend::savePreset(const QString &name) {
+    const QString trimmed = name.trimmed();
+    if (trimmed.isEmpty() || activeCount() == 0)
+        return false;
+
+    QHash<QString, double> vols;
+    for (const auto &item : m_model.items()) {
+        if (item.active)
+            vols.insert(item.id, item.volume);
+    }
+
+    bool updated = false;
+    for (auto &preset : m_presets) {
+        if (preset.name.compare(trimmed, Qt::CaseInsensitive) == 0) {
+            preset.name = trimmed;
+            preset.volumes = vols;
+            updated = true;
+            break;
+        }
+    }
+    if (!updated)
+        m_presets.push_back(SoundPreset{trimmed, vols});
+
+    m_currentPreset = trimmed;
+    emit presetsChanged();
+    scheduleSave();
+    return true;
+}
+
+void Backend::deletePreset(const QString &name) {
+    const auto prevSize = m_presets.size();
+    m_presets.erase(std::remove_if(m_presets.begin(), m_presets.end(),
+                                   [&](const SoundPreset &p) { return p.name == name; }),
+                    m_presets.end());
+    if (m_presets.size() == prevSize)
+        return;
+    if (m_currentPreset == name)
+        m_currentPreset.clear();
+    emit presetsChanged();
+    scheduleSave();
 }
 
 void Backend::togglePlayback() {
@@ -239,6 +342,10 @@ void Backend::stopAll() {
         emit playingChanged();
     }
     if (anyChanged) {
+        if (!m_currentPreset.isEmpty()) {
+            m_currentPreset.clear();
+            emit presetsChanged();
+        }
         emit activeCountChanged();
         scheduleSave();
     }
@@ -252,6 +359,10 @@ void Backend::toggleSound(const QString &id) {
     item.active = !item.active;
     m_mixer.setChannelState(item.id, item.active, static_cast<float>(item.volume));
     m_model.notifyRow(row, {SoundModel::ActiveRole});
+    if (!m_currentPreset.isEmpty()) {
+        m_currentPreset.clear();
+        emit presetsChanged();
+    }
     emit activeCountChanged();
     scheduleSave();
 
@@ -349,6 +460,7 @@ QByteArray Backend::statusJson() const {
         {"autoplay", m_autoplay},
         {"sleepRemainingSeconds", m_sleepRemainingSeconds},
         {"activeCount", activeCount()},
+        {"currentPreset", m_currentPreset},
         {"activeSounds", active},
     };
     return QJsonDocument(root).toJson(QJsonDocument::Compact);
@@ -413,6 +525,29 @@ void Backend::loadState() {
                 item.volume = std::clamp(obj["volume"].toDouble(), 0.0, 1.0);
         }
     }
+
+    if (root.contains("presets") && root["presets"].isArray()) {
+        m_presets.clear();
+        for (const QJsonValue &val : root["presets"].toArray()) {
+            if (!val.isObject())
+                continue;
+            const QJsonObject pObj = val.toObject();
+            const QString pName = pObj["name"].toString().trimmed();
+            const QJsonObject pVols = pObj["volumes"].toObject();
+            if (pName.isEmpty() || pVols.isEmpty())
+                continue;
+            SoundPreset preset;
+            preset.name = pName;
+            for (auto it = pVols.begin(); it != pVols.end(); ++it) {
+                if (it.value().isDouble())
+                    preset.volumes.insert(it.key(), std::clamp(it.value().toDouble(), 0.0, 1.0));
+            }
+            if (!preset.volumes.isEmpty())
+                m_presets.push_back(std::move(preset));
+        }
+    }
+    if (root.contains("currentPreset") && root["currentPreset"].isString())
+        m_currentPreset = root["currentPreset"].toString();
 }
 
 void Backend::scheduleSave() {
@@ -432,12 +567,25 @@ void Backend::saveStateNow() {
         };
     }
 
+    QJsonArray presetsArr;
+    for (const auto &preset : m_presets) {
+        QJsonObject vols;
+        for (auto it = preset.volumes.begin(); it != preset.volumes.end(); ++it)
+            vols[it.key()] = it.value();
+        presetsArr.append(QJsonObject{
+            {"name", preset.name},
+            {"volumes", vols},
+        });
+    }
+
     const QJsonObject root{
         {"version", 1},
         {"masterVolume", m_masterVolume},
         {"autoplay", m_autoplay},
         {"windowWidth", m_windowWidth},
         {"windowHeight", m_windowHeight},
+        {"currentPreset", m_currentPreset},
+        {"presets", presetsArr},
         {"sounds", soundsObj},
     };
 

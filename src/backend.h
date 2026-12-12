@@ -51,6 +51,11 @@ private:
     std::vector<SoundItem> m_items;
 };
 
+struct SoundPreset {
+    QString name;
+    QHash<QString, double> volumes; // active soundId -> volume
+};
+
 class Backend : public QObject {
     Q_OBJECT
     Q_PROPERTY(QAbstractListModel *sounds READ sounds CONSTANT)
@@ -64,6 +69,8 @@ class Backend : public QObject {
     Q_PROPERTY(int windowWidth READ windowWidth NOTIFY windowSizeChanged)
     Q_PROPERTY(int windowHeight READ windowHeight NOTIFY windowSizeChanged)
     Q_PROPERTY(QString activeSummary READ activeSummary NOTIFY activeCountChanged)
+    Q_PROPERTY(QVariantList presets READ presets NOTIFY presetsChanged)
+    Q_PROPERTY(QString currentPreset READ currentPreset NOTIFY presetsChanged)
 
 public:
     explicit Backend(const QString &stateFile = {}, const QString &soundsDir = {},
@@ -81,6 +88,8 @@ public:
     int windowWidth() const { return m_windowWidth; }
     int windowHeight() const { return m_windowHeight; }
     QString activeSummary() const;
+    QVariantList presets() const;
+    QString currentPreset() const { return m_currentPreset; }
     AudioMixer *mixer() { return &m_mixer; }
 
     Q_INVOKABLE void togglePlayback();
@@ -94,6 +103,10 @@ public:
     Q_INVOKABLE void startSleepTimer(int minutes);
     Q_INVOKABLE void cancelSleepTimer();
     Q_INVOKABLE void setWindowSize(int width, int height);
+    Q_INVOKABLE bool applyPreset(const QString &name);
+    Q_INVOKABLE bool applyPresetByIndex(int index);
+    Q_INVOKABLE bool savePreset(const QString &name);
+    Q_INVOKABLE void deletePreset(const QString &name);
     Q_INVOKABLE void retranslate();
 
     QByteArray statusJson() const;
@@ -110,9 +123,11 @@ signals:
     void sleepTimerChanged();
     void statusErrorChanged();
     void windowSizeChanged();
+    void presetsChanged();
 
 private:
     void loadState();
+    void seedDefaultPresets();
     void scheduleSave();
     void syncMixerAll();
     void pauseWithFade(int fadeMs);
@@ -128,6 +143,8 @@ private:
     QString m_statusError;
     int m_windowWidth = 960;
     int m_windowHeight = 680;
+    std::vector<SoundPreset> m_presets;
+    QString m_currentPreset;
 
     QTimer m_saveTimer;
     QTimer m_sleepTimer;

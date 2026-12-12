@@ -20,6 +20,7 @@ ApplicationWindow {
     Material.foreground: theme.foreground
 
     readonly property bool rightToLeft: Qt.application.layoutDirection === Qt.RightToLeft
+    readonly property bool textInputFocused: presetNameField.activeFocus
     readonly property color hoverSurface: theme.light
         ? Qt.rgba(0, 0, 0, 0.055)
         : Qt.rgba(1, 1, 1, 0.065)
@@ -79,29 +80,40 @@ ApplicationWindow {
         soundGrid.currentIndex = next
     }
 
-    Shortcut { sequence: "?"; onActivated: help.opened ? help.close() : help.open() }
-    Shortcut { sequence: "Q"; onActivated: Qt.quit() }
-    Shortcut { sequence: "Space"; onActivated: backend.togglePlayback() }
-    Shortcut { sequence: "X"; onActivated: backend.stopAll() }
-    Shortcut { sequence: "T"; onActivated: sleepPopup.opened ? sleepPopup.close() : sleepPopup.open() }
-    Shortcut { sequence: "Right"; onActivated: win.moveSelection(win.rightToLeft ? -1 : 1) }
-    Shortcut { sequence: "Left"; onActivated: win.moveSelection(win.rightToLeft ? 1 : -1) }
-    Shortcut { sequence: "Down"; onActivated: win.moveSelection(soundGrid.columns) }
-    Shortcut { sequence: "Up"; onActivated: win.moveSelection(-soundGrid.columns) }
-    Shortcut { sequence: "J"; onActivated: win.moveSelection(1) }
-    Shortcut { sequence: "K"; onActivated: win.moveSelection(-1) }
-    Shortcut { sequence: "H"; onActivated: win.adjustSelectedVolume(-0.05) }
-    Shortcut { sequence: "L"; onActivated: win.adjustSelectedVolume(0.05) }
+    Shortcut { sequence: "?"; enabled: !win.textInputFocused; onActivated: help.opened ? help.close() : help.open() }
+    Shortcut { sequence: "Q"; enabled: !win.textInputFocused; onActivated: Qt.quit() }
+    Shortcut { sequence: "Space"; enabled: !win.textInputFocused; onActivated: backend.togglePlayback() }
+    Shortcut { sequence: "X"; enabled: !win.textInputFocused; onActivated: backend.stopAll() }
+    Shortcut { sequence: "T"; enabled: !win.textInputFocused; onActivated: sleepPopup.opened ? sleepPopup.close() : sleepPopup.open() }
+    Shortcut { sequence: "P"; enabled: !win.textInputFocused; onActivated: presetsPopup.opened ? presetsPopup.close() : presetsPopup.open() }
+    Shortcut { sequence: "Right"; enabled: !win.textInputFocused; onActivated: win.moveSelection(win.rightToLeft ? -1 : 1) }
+    Shortcut { sequence: "Left"; enabled: !win.textInputFocused; onActivated: win.moveSelection(win.rightToLeft ? 1 : -1) }
+    Shortcut { sequence: "Down"; enabled: !win.textInputFocused; onActivated: win.moveSelection(soundGrid.columns) }
+    Shortcut { sequence: "Up"; enabled: !win.textInputFocused; onActivated: win.moveSelection(-soundGrid.columns) }
+    Shortcut { sequence: "J"; enabled: !win.textInputFocused; onActivated: win.moveSelection(1) }
+    Shortcut { sequence: "K"; enabled: !win.textInputFocused; onActivated: win.moveSelection(-1) }
+    Shortcut { sequence: "H"; enabled: !win.textInputFocused; onActivated: win.adjustSelectedVolume(-0.05) }
+    Shortcut { sequence: "L"; enabled: !win.textInputFocused; onActivated: win.adjustSelectedVolume(0.05) }
     Shortcut {
         sequences: ["Return", "Enter"]
+        enabled: !win.textInputFocused
         onActivated: {
             const id = win.selectedSoundId()
             if (id.length > 0)
                 backend.toggleSound(id)
         }
     }
-    Shortcut { sequences: ["+", "="]; onActivated: backend.setMasterVolume(backend.masterVolume + 0.05) }
-    Shortcut { sequence: "-"; onActivated: backend.setMasterVolume(backend.masterVolume - 0.05) }
+    Shortcut { sequences: ["+", "="]; enabled: !win.textInputFocused; onActivated: backend.setMasterVolume(backend.masterVolume + 0.05) }
+    Shortcut { sequence: "-"; enabled: !win.textInputFocused; onActivated: backend.setMasterVolume(backend.masterVolume - 0.05) }
+    Shortcut { sequence: "1"; enabled: !win.textInputFocused; onActivated: backend.applyPresetByIndex(0) }
+    Shortcut { sequence: "2"; enabled: !win.textInputFocused; onActivated: backend.applyPresetByIndex(1) }
+    Shortcut { sequence: "3"; enabled: !win.textInputFocused; onActivated: backend.applyPresetByIndex(2) }
+    Shortcut { sequence: "4"; enabled: !win.textInputFocused; onActivated: backend.applyPresetByIndex(3) }
+    Shortcut { sequence: "5"; enabled: !win.textInputFocused; onActivated: backend.applyPresetByIndex(4) }
+    Shortcut { sequence: "6"; enabled: !win.textInputFocused; onActivated: backend.applyPresetByIndex(5) }
+    Shortcut { sequence: "7"; enabled: !win.textInputFocused; onActivated: backend.applyPresetByIndex(6) }
+    Shortcut { sequence: "8"; enabled: !win.textInputFocused; onActivated: backend.applyPresetByIndex(7) }
+    Shortcut { sequence: "9"; enabled: !win.textInputFocused; onActivated: backend.applyPresetByIndex(8) }
 
     component TintedIcon: Item {
         id: iconRoot
@@ -141,10 +153,49 @@ ApplicationWindow {
             anchors.fill: parent
             spacing: 0
 
-            // Minimal top header: centered title + right menu button.
+            // Minimal top header: left presets pill + centered title + right menu button.
             Item {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 48
+
+                Item {
+                    id: presetsButton
+                    objectName: "presetsButton"
+                    anchors.left: parent.left
+                    anchors.leftMargin: 14
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: presetPillLabel.implicitWidth + 24
+                    height: 30
+                    Accessible.role: Accessible.Button
+                    Accessible.name: qsTr("Presets")
+
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: Math.min(8, theme.radius > 0 ? theme.radius : 8)
+                        color: backend.currentPreset.length > 0
+                            ? win.activeHalo
+                            : (presetsHover.containsMouse || presetsPopup.opened ? win.hoverSurface : "transparent")
+                        border.width: 1
+                        border.color: backend.currentPreset.length > 0 ? Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.45) : win.hairline
+                    }
+
+                    Label {
+                        id: presetPillLabel
+                        anchors.centerIn: parent
+                        text: backend.currentPreset.length > 0 ? backend.currentPreset : qsTr("Presets")
+                        font.pixelSize: 12
+                        font.weight: Font.Medium
+                        color: backend.currentPreset.length > 0 ? theme.accent : win.mutedText
+                    }
+
+                    MouseArea {
+                        id: presetsHover
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: presetsPopup.opened ? presetsPopup.close() : presetsPopup.open()
+                    }
+                }
 
                 Label {
                     anchors.centerIn: parent
@@ -519,6 +570,137 @@ ApplicationWindow {
         }
     }
 
+    // Presets popover anchored under the top-left Presets pill.
+    Popup {
+        id: presetsPopup
+        objectName: "presetsPopup"
+        x: win.rightToLeft ? win.width - width - 16 : 16
+        y: 48
+        width: 276
+        modal: false
+        focus: true
+        padding: 14
+        background: Rectangle {
+            color: theme.background
+            border.color: theme.colors.selection
+            border.width: 1
+            radius: theme.radius > 0 ? theme.radius : 10
+        }
+
+        ColumnLayout {
+            width: parent.width
+            spacing: 8
+            LayoutMirroring.enabled: win.rightToLeft
+            LayoutMirroring.childrenInherit: true
+
+            Label {
+                text: qsTr("Mix presets")
+                font.pixelSize: 14
+                font.weight: Font.DemiBold
+            }
+
+            Repeater {
+                model: backend.presets
+                delegate: Rectangle {
+                    required property int index
+                    required property var modelData
+                    readonly property bool isCurrent: backend.currentPreset === modelData.name
+
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 36
+                    radius: Math.min(8, theme.radius > 0 ? theme.radius : 8)
+                    color: isCurrent ? win.activeHalo : (presetRowHover.containsMouse ? win.hoverSurface : "transparent")
+
+                    MouseArea {
+                        id: presetRowHover
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            backend.applyPreset(modelData.name)
+                            presetsPopup.close()
+                        }
+                    }
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 6
+                        spacing: 8
+
+                        Label {
+                            visible: index < 9
+                            text: String(index + 1)
+                            font.pixelSize: 11
+                            font.bold: true
+                            color: isCurrent ? theme.accent : win.mutedText
+                            Layout.preferredWidth: 14
+                        }
+
+                        Label {
+                            Layout.fillWidth: true
+                            elide: Text.ElideRight
+                            text: modelData.name
+                            font.pixelSize: 13
+                            font.weight: isCurrent ? Font.Medium : Font.Normal
+                            color: isCurrent ? theme.accent : theme.foreground
+                        }
+
+                        ToolButton {
+                            Layout.preferredWidth: 26
+                            Layout.preferredHeight: 26
+                            padding: 0
+                            focusPolicy: Qt.NoFocus
+                            text: "×"
+                            font.pixelSize: 14
+                            Accessible.name: qsTr("Delete preset")
+                            onClicked: backend.deletePreset(modelData.name)
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 1
+                color: win.hairline
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 6
+
+                TextField {
+                    id: presetNameField
+                    objectName: "presetNameField"
+                    Layout.fillWidth: true
+                    placeholderText: qsTr("Save current mix…")
+                    font.pixelSize: 12
+                    onAccepted: {
+                        if (backend.savePreset(text)) {
+                            text = ""
+                            presetsPopup.close()
+                        }
+                    }
+                }
+
+                Button {
+                    objectName: "savePresetButton"
+                    text: qsTr("Save")
+                    enabled: presetNameField.text.trim().length > 0 && backend.activeCount > 0
+                    Material.roundedScale: theme.radius
+                    focusPolicy: Qt.NoFocus
+                    onClicked: {
+                        if (backend.savePreset(presetNameField.text)) {
+                            presetNameField.text = ""
+                            presetsPopup.close()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // Top-right menu popover (Autoplay, Clear all, Sleep timer, Shortcuts).
     Popup {
         id: menuPopup
@@ -753,6 +935,7 @@ ApplicationWindow {
             Repeater {
                 model: [
                     { keys: "Space", action: qsTr("Play or pause") },
+                    { keys: "1–9 / P", action: qsTr("Switch mix presets") },
                     { keys: "Arrows", action: qsTr("Select a sound") },
                     { keys: "Enter", action: qsTr("Toggle selected sound") },
                     { keys: "H / L", action: qsTr("Adjust selected volume") },

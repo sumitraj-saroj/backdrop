@@ -293,6 +293,45 @@ private slots:
         QCOMPARE(reply["activeCount"].toInt(), 1);
     }
 
+    void backendPresetsAndCliPreset() {
+        QTemporaryDir dir;
+        const QString statePath = dir.filePath("state.json");
+        const QString soundsDir = QFileInfo(QFINDTESTDATA("../sounds/rain.ogg")).absolutePath();
+
+        {
+            Backend backend(statePath, soundsDir, false);
+            QVERIFY(backend.presets().size() >= 4);
+            QVERIFY(backend.applyPresetByIndex(0));
+            QCOMPARE(backend.currentPreset(), QString("Deep Focus"));
+            QVERIFY(backend.playing());
+            QCOMPARE(backend.activeCount(), 2);
+
+            backend.toggleSound("wind");
+            QVERIFY(backend.savePreset("My Mix"));
+            QCOMPARE(backend.currentPreset(), QString("My Mix"));
+            backend.saveStateNow();
+        }
+
+        // Saved preset persists and can be applied via CLI IPC.
+        Backend restored(statePath, soundsDir, false);
+        const QString sockName = dir.filePath("preset.sock");
+        CliServer server(&restored, sockName);
+        QVERIFY(server.isListening());
+
+        QLocalSocket client;
+        client.connectToServer(sockName);
+        QTRY_COMPARE(client.state(), QLocalSocket::ConnectedState);
+        client.write("preset:My Mix\n");
+        client.flush();
+        QTRY_VERIFY(client.bytesAvailable() > 0);
+        const QJsonObject reply = QJsonDocument::fromJson(client.readAll()).object();
+        QCOMPARE(reply["currentPreset"].toString(), QString("My Mix"));
+        QCOMPARE(reply["activeCount"].toInt(), 3);
+
+        restored.deletePreset("My Mix");
+        QVERIFY(restored.currentPreset().isEmpty());
+    }
+
     void themeFallsBack() {
         QTemporaryDir dir;
         Theme theme(dir.path());

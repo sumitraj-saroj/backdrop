@@ -55,6 +55,7 @@ void printHelp() {
         "  --play          Start playback on the running instance\n"
         "  --pause         Pause playback on the running instance\n"
         "  --stop          Stop and silence all active sounds\n"
+        "  --preset NAME   Apply a saved mix preset by name\n"
         "  --status        Print current playback status\n"
         "  --json          Format status output as JSON\n"
         "  -v, --version   Show version and exit\n"
@@ -87,6 +88,12 @@ std::optional<int> handleCliArguments(int argc, char *argv[], const QString &soc
             action = "pause";
         } else if (arg == "--stop") {
             action = "stop";
+        } else if (arg == "--preset") {
+            if (i + 1 >= argc) {
+                std::fprintf(stderr, "backdrop: --preset requires a preset name\n");
+                return 1;
+            }
+            action = "preset:" + QString::fromLocal8Bit(argv[++i]);
         } else if (arg == "--status") {
             action = "status";
         } else if (arg.startsWith('-')) {
@@ -136,6 +143,8 @@ void CliServer::handleConnection() {
                 m_backend->pause();
             else if (cmd == "stop")
                 m_backend->stopAll();
+            else if (cmd.startsWith("preset:"))
+                m_backend->applyPreset(QString::fromUtf8(cmd.mid(7)));
             else if (cmd == "raise")
                 emit raiseRequested();
 
