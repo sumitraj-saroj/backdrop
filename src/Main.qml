@@ -20,7 +20,7 @@ ApplicationWindow {
     Material.foreground: theme.foreground
 
     readonly property bool rightToLeft: Qt.application.layoutDirection === Qt.RightToLeft
-    readonly property bool textInputFocused: presetNameField.activeFocus || customMinutesSpin.activeFocus
+    readonly property bool textInputFocused: presetNameField.activeFocus || customMinutesInput.activeFocus
 
     // Omarchy-native tonal hierarchy derived live from colors.toml.
     readonly property color tileRestSurface: theme.light
@@ -1256,60 +1256,114 @@ ApplicationWindow {
         }
     }
 
-    // Sleep timer popover.
+    // Sleep timer popover — matching the tactile acoustic-console aesthetic.
     Popup {
         id: sleepPopup
         objectName: "sleepPopup"
         anchors.centerIn: Overlay.overlay
+        width: 344
         modal: true
         focus: true
         padding: 22
+        property int customMinutes: 20
+
         Overlay.modal: Rectangle {
             color: theme.light ? Qt.rgba(0, 0, 0, 0.25) : Qt.rgba(0, 0, 0, 0.55)
         }
         background: Rectangle {
-            color: theme.background
-            border.color: theme.colors.selection
+            color: win.dockSurface
+            border.color: win.dockBorder
             border.width: 1
-            radius: Math.min(12, win.cardRadius)
+            radius: Math.max(16, win.cardRadius)
         }
 
         ColumnLayout {
-            spacing: 12
+            width: parent.width
+            spacing: 16
             LayoutMirroring.enabled: win.rightToLeft
             LayoutMirroring.childrenInherit: true
 
-            Label {
-                text: qsTr("Sleep timer")
-                font.pixelSize: 16
-                font.weight: Font.DemiBold
+            // Header with circular icon badge + title/status.
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 12
+
+                Rectangle {
+                    Layout.preferredWidth: 40
+                    Layout.preferredHeight: 40
+                    radius: 20
+                    color: win.activeHaloInner
+
+                    TintedIcon {
+                        anchors.centerIn: parent
+                        source: "qrc:/icons/clock.svg"
+                        iconSize: 20
+                        color: theme.accent
+                    }
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 2
+
+                    Label {
+                        text: qsTr("Sleep timer")
+                        font.pixelSize: 16
+                        font.weight: Font.DemiBold
+                        color: theme.foreground
+                    }
+
+                    Label {
+                        color: backend.sleepTimerActive ? theme.accent : win.mutedText
+                        font.pixelSize: 12
+                        font.weight: backend.sleepTimerActive ? Font.Medium : Font.Normal
+                        text: backend.sleepTimerActive
+                            ? qsTr("Fading out in %1").arg(win.formatCountdown(backend.sleepRemainingSeconds))
+                            : qsTr("Fade out and pause automatically")
+                    }
+                }
             }
 
-            Label {
-                color: win.mutedText
-                font.pixelSize: 12
-                text: backend.sleepTimerActive
-                    ? qsTr("Fading out in %1").arg(win.formatCountdown(backend.sleepRemainingSeconds))
-                    : qsTr("Fade out and pause automatically")
-            }
-
+            // 3x2 tactile preset pads.
             GridLayout {
+                Layout.fillWidth: true
                 columns: 3
-                columnSpacing: 8
-                rowSpacing: 8
+                columnSpacing: 10
+                rowSpacing: 10
 
                 Repeater {
                     model: [15, 25, 30, 45, 50, 60]
-                    delegate: Button {
+                    delegate: Rectangle {
+                        id: presetPad
                         required property int modelData
                         objectName: "timerPreset_" + modelData
                         Layout.fillWidth: true
-                        Material.roundedScale: theme.radius
-                        focusPolicy: Qt.NoFocus
-                        text: qsTr("%Ln min", "", modelData)
-                        onClicked: {
-                            backend.startSleepTimer(modelData)
-                            sleepPopup.close()
+                        Layout.preferredHeight: 44
+                        radius: 10
+                        color: padMouse.containsMouse ? win.tileActiveSurface : win.tileRestSurface
+                        border.width: 1
+                        border.color: padMouse.containsMouse ? win.tileBorderActive : win.tileBorderRest
+
+                        Behavior on color { ColorAnimation { duration: 140 } }
+                        Behavior on border.color { ColorAnimation { duration: 140 } }
+
+                        Label {
+                            anchors.centerIn: parent
+                            text: qsTr("%Ln min", "", presetPad.modelData)
+                            font.pixelSize: 13
+                            font.weight: Font.Medium
+                            color: padMouse.containsMouse ? theme.accent : theme.foreground
+                        }
+
+                        MouseArea {
+                            id: padMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                backend.startSleepTimer(presetPad.modelData)
+                                sleepPopup.close()
+                            }
                         }
                     }
                 }
@@ -1321,53 +1375,157 @@ ApplicationWindow {
                 color: win.hairline
             }
 
+            // Sleek custom duration pill stepper + Start pill CTA.
             RowLayout {
                 Layout.fillWidth: true
-                spacing: 8
+                spacing: 10
 
-                SpinBox {
-                    id: customMinutesSpin
-                    objectName: "customMinutesSpin"
-                    from: 1
-                    to: 480
-                    value: 20
-                    editable: true
+                Rectangle {
                     Layout.fillWidth: true
-                    Accessible.name: qsTr("Custom minutes")
+                    Layout.preferredHeight: 42
+                    radius: 21
+                    color: win.tileRestSurface
+                    border.width: 1
+                    border.color: customMinutesInput.activeFocus ? theme.accent : win.tileBorderRest
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 6
+                        anchors.rightMargin: 6
+                        spacing: 4
+
+                        // Minus button.
+                        Rectangle {
+                            Layout.preferredWidth: 30
+                            Layout.preferredHeight: 30
+                            radius: 15
+                            color: minusMouse.containsMouse ? win.tileHoverSurface : "transparent"
+
+                            Label {
+                                anchors.centerIn: parent
+                                text: "−"
+                                font.pixelSize: 16
+                                color: theme.foreground
+                            }
+
+                            MouseArea {
+                                id: minusMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: sleepPopup.customMinutes = Math.max(1, sleepPopup.customMinutes - 5)
+                            }
+                        }
+
+                        TextInput {
+                            id: customMinutesInput
+                            objectName: "customMinutesSpin"
+                            Layout.fillWidth: true
+                            horizontalAlignment: TextInput.AlignHCenter
+                            verticalAlignment: TextInput.AlignVCenter
+                            color: theme.foreground
+                            selectionColor: theme.accent
+                            selectedTextColor: theme.accentForeground
+                            font.pixelSize: 14
+                            font.weight: Font.Medium
+                            validator: IntValidator { bottom: 1; top: 480 }
+                            text: String(sleepPopup.customMinutes)
+                            Accessible.name: qsTr("Custom minutes")
+                            onTextEdited: {
+                                const parsed = parseInt(text, 10)
+                                if (!isNaN(parsed) && parsed >= 1 && parsed <= 480)
+                                    sleepPopup.customMinutes = parsed
+                            }
+                            onAccepted: {
+                                backend.startSleepTimer(sleepPopup.customMinutes)
+                                sleepPopup.close()
+                            }
+                        }
+
+                        // Plus button.
+                        Rectangle {
+                            Layout.preferredWidth: 30
+                            Layout.preferredHeight: 30
+                            radius: 15
+                            color: plusMouse.containsMouse ? win.tileHoverSurface : "transparent"
+
+                            Label {
+                                anchors.centerIn: parent
+                                text: "+"
+                                font.pixelSize: 16
+                                color: theme.foreground
+                            }
+
+                            MouseArea {
+                                id: plusMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: sleepPopup.customMinutes = Math.min(480, sleepPopup.customMinutes + 5)
+                            }
+                        }
+                    }
                 }
 
-                Button {
+                Rectangle {
                     id: startCustomTimerButton
                     objectName: "startCustomTimerButton"
-                    text: qsTr("Start")
-                    highlighted: true
-                    Material.roundedScale: theme.radius
-                    focusPolicy: Qt.NoFocus
-                    onClicked: {
-                        backend.startSleepTimer(customMinutesSpin.value)
-                        sleepPopup.close()
-                    }
-                    contentItem: Label {
-                        text: startCustomTimerButton.text
-                        font: startCustomTimerButton.font
+                    Layout.preferredWidth: 96
+                    Layout.preferredHeight: 42
+                    radius: 21
+                    color: theme.accent
+                    opacity: startBtnMouse.pressed ? 0.84 : 1.0
+
+                    Label {
+                        anchors.centerIn: parent
+                        text: qsTr("Start")
+                        font.pixelSize: 14
+                        font.weight: Font.Medium
                         color: theme.accentForeground
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
+                    }
+
+                    MouseArea {
+                        id: startBtnMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            backend.startSleepTimer(sleepPopup.customMinutes)
+                            sleepPopup.close()
+                        }
                     }
                 }
             }
 
-            Button {
+            Rectangle {
                 objectName: "cancelTimerButton"
                 visible: backend.sleepTimerActive
                 Layout.fillWidth: true
-                flat: true
-                Material.roundedScale: theme.radius
-                focusPolicy: Qt.NoFocus
-                text: qsTr("Cancel timer")
-                onClicked: {
-                    backend.cancelSleepTimer()
-                    sleepPopup.close()
+                Layout.preferredHeight: 38
+                radius: 19
+                color: cancelMouse.containsMouse
+                    ? Qt.rgba(theme.colors.red.r, theme.colors.red.g, theme.colors.red.b, 0.22)
+                    : Qt.rgba(theme.colors.red.r, theme.colors.red.g, theme.colors.red.b, 0.12)
+                border.width: 1
+                border.color: Qt.rgba(theme.colors.red.r, theme.colors.red.g, theme.colors.red.b, 0.35)
+
+                Label {
+                    anchors.centerIn: parent
+                    text: qsTr("Cancel timer")
+                    font.pixelSize: 13
+                    font.weight: Font.Medium
+                    color: theme.colors.red
+                }
+
+                MouseArea {
+                    id: cancelMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        backend.cancelSleepTimer()
+                        sleepPopup.close()
+                    }
                 }
             }
         }
