@@ -123,6 +123,23 @@ class Backend : public QObject {
     Q_PROPERTY(double warmth READ warmth NOTIFY warmthChanged)
     Q_PROPERTY(bool duckingEnabled READ duckingEnabled NOTIFY duckingChanged)
     Q_PROPERTY(bool duckingActive READ duckingActive NOTIFY duckingChanged)
+    Q_PROPERTY(bool focusActive READ focusActive NOTIFY focusChanged)
+    Q_PROPERTY(QString focusStage READ focusStage NOTIFY focusChanged)
+    Q_PROPERTY(int focusRemainingSeconds READ focusRemainingSeconds NOTIFY focusChanged)
+    Q_PROPERTY(int focusCycle READ focusCycle NOTIFY focusChanged)
+    Q_PROPERTY(int focusWorkMinutes READ focusWorkMinutes NOTIFY focusConfigChanged)
+    Q_PROPERTY(int focusBreakMinutes READ focusBreakMinutes NOTIFY focusConfigChanged)
+    Q_PROPERTY(int focusLongBreakMinutes READ focusLongBreakMinutes NOTIFY focusConfigChanged)
+    Q_PROPERTY(int focusLongBreakInterval READ focusLongBreakInterval NOTIFY focusConfigChanged)
+    Q_PROPERTY(QString focusWorkPreset READ focusWorkPreset NOTIFY focusConfigChanged)
+    Q_PROPERTY(QString focusBreakPreset READ focusBreakPreset NOTIFY focusConfigChanged)
+    Q_PROPERTY(bool focusChimeEnabled READ focusChimeEnabled NOTIFY focusConfigChanged)
+    Q_PROPERTY(bool focusNotifyEnabled READ focusNotifyEnabled NOTIFY focusConfigChanged)
+    Q_PROPERTY(int sleepGentleFadeMinutes READ sleepGentleFadeMinutes NOTIFY sleepConfigChanged)
+    Q_PROPERTY(bool sleepMode READ sleepMode NOTIFY sleepModeChanged)
+    Q_PROPERTY(bool wakeEnabled READ wakeEnabled NOTIFY wakeChanged)
+    Q_PROPERTY(int wakeHour READ wakeHour NOTIFY wakeChanged)
+    Q_PROPERTY(int wakeMinute READ wakeMinute NOTIFY wakeChanged)
 
 public:
     explicit Backend(const QString &stateFile = {}, const QString &soundsDir = {},
@@ -155,6 +172,23 @@ public:
     double warmth() const { return m_warmth; }
     bool duckingEnabled() const { return m_duckingEnabled; }
     bool duckingActive() const { return m_duckMonitor.isDucking(); }
+    bool focusActive() const { return m_focusStage != QLatin1String("idle"); }
+    QString focusStage() const { return m_focusStage; }
+    int focusRemainingSeconds() const { return m_focusRemainingSeconds; }
+    int focusCycle() const { return m_focusCycle; }
+    int focusWorkMinutes() const { return m_focusWorkMinutes; }
+    int focusBreakMinutes() const { return m_focusBreakMinutes; }
+    int focusLongBreakMinutes() const { return m_focusLongBreakMinutes; }
+    int focusLongBreakInterval() const { return m_focusLongBreakInterval; }
+    QString focusWorkPreset() const { return m_focusWorkPreset; }
+    QString focusBreakPreset() const { return m_focusBreakPreset; }
+    bool focusChimeEnabled() const { return m_focusChimeEnabled; }
+    bool focusNotifyEnabled() const { return m_focusNotifyEnabled; }
+    int sleepGentleFadeMinutes() const { return m_sleepGentleFadeMinutes; }
+    bool sleepMode() const { return m_sleepMode; }
+    bool wakeEnabled() const { return m_wakeEnabled; }
+    int wakeHour() const { return m_wakeHour; }
+    int wakeMinute() const { return m_wakeMinute; }
     AudioMixer *mixer() { return &m_mixer; }
     MprisDuckMonitor *duckMonitor() { return &m_duckMonitor; }
 
@@ -187,6 +221,21 @@ public:
     Q_INVOKABLE bool importMixString(const QString &mixString);
     Q_INVOKABLE void startSleepTimer(int minutes);
     Q_INVOKABLE void cancelSleepTimer();
+    Q_INVOKABLE void setSleepGentleFadeMinutes(int minutes);
+    Q_INVOKABLE void setSleepMode(bool enabled);
+    Q_INVOKABLE void setWakeEnabled(bool enabled);
+    Q_INVOKABLE void setWakeTime(int hour, int minute);
+    Q_INVOKABLE void startFocusSession();
+    Q_INVOKABLE void stopFocusSession();
+    Q_INVOKABLE void skipFocusStage();
+    Q_INVOKABLE void setFocusWorkMinutes(int minutes);
+    Q_INVOKABLE void setFocusBreakMinutes(int minutes);
+    Q_INVOKABLE void setFocusLongBreakMinutes(int minutes);
+    Q_INVOKABLE void setFocusLongBreakInterval(int interval);
+    Q_INVOKABLE void setFocusWorkPreset(const QString &name);
+    Q_INVOKABLE void setFocusBreakPreset(const QString &name);
+    Q_INVOKABLE void setFocusChimeEnabled(bool enabled);
+    Q_INVOKABLE void setFocusNotifyEnabled(bool enabled);
     Q_INVOKABLE void setWindowSize(int width, int height);
     Q_INVOKABLE bool applyPreset(const QString &name);
     Q_INVOKABLE bool applyPresetByIndex(int index);
@@ -226,6 +275,11 @@ signals:
     void oneShotsChanged();
     void warmthChanged();
     void duckingChanged();
+    void focusChanged();
+    void focusConfigChanged();
+    void sleepConfigChanged();
+    void sleepModeChanged();
+    void wakeChanged();
 
 private:
     void loadState();
@@ -237,6 +291,11 @@ private:
     void applyDriftStep();
     void scheduleNextOneShot();
     void triggerRandomOneShot();
+    void updateSleepFade();
+    void scheduleWakeAlarm();
+    void triggerWakeAlarm();
+    void advanceFocusStage();
+    void sendDesktopNotification(const QString &title, const QString &body);
     void scheduleSave();
     void syncMixerAll();
     void pauseWithFade(int fadeMs);
@@ -264,6 +323,23 @@ private:
     QString m_soloedSoundId;
     QSet<QString> m_preSoloActive;
     int m_sleepRemainingSeconds = 0;
+    int m_sleepTotalSeconds = 0;
+    int m_sleepGentleFadeMinutes = 0;
+    bool m_sleepMode = false;
+    bool m_wakeEnabled = false;
+    int m_wakeHour = 7;
+    int m_wakeMinute = 0;
+    QString m_focusStage = QStringLiteral("idle");
+    int m_focusRemainingSeconds = 0;
+    int m_focusCycle = 0;
+    int m_focusWorkMinutes = 25;
+    int m_focusBreakMinutes = 5;
+    int m_focusLongBreakMinutes = 15;
+    int m_focusLongBreakInterval = 4;
+    QString m_focusWorkPreset = QStringLiteral("Deep Focus");
+    QString m_focusBreakPreset = QStringLiteral("Sleep");
+    bool m_focusChimeEnabled = true;
+    bool m_focusNotifyEnabled = true;
     QString m_statusError;
     int m_windowWidth = 1120;
     int m_windowHeight = 810;
@@ -275,4 +351,6 @@ private:
     QTimer m_sleepTimer;
     QTimer m_driftTimer;
     QTimer m_oneShotTimer;
+    QTimer m_focusTimer;
+    QTimer m_wakeTimer;
 };

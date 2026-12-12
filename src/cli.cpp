@@ -37,6 +37,20 @@ int sendCommand(const QString &socketName, const QByteArray &command, bool jsonO
     }
 
     const QJsonObject obj = QJsonDocument::fromJson(reply).object();
+    if (command.startsWith("focus:")) {
+        const bool focusActive = obj["focusActive"].toBool();
+        const QString stage = obj["focusStage"].toString("idle");
+        const int rem = obj["focusRemainingSeconds"].toInt();
+        const int cycle = obj["focusCycle"].toInt();
+        const int totalCycles = obj["focusLongBreakInterval"].toInt(4);
+        if (!focusActive)
+            std::printf("focus: idle\n");
+        else
+            std::printf("focus: %s (%d:%02d, cycle %d/%d)\n",
+                        qPrintable(stage), rem / 60, rem % 60, cycle, totalCycles);
+        return 0;
+    }
+
     const bool playing = obj["playing"].toBool();
     const int vol = qRound(obj["masterVolume"].toDouble() * 100.0);
     const int count = obj["activeCount"].toInt();
@@ -59,6 +73,7 @@ void printHelp() {
         "  --random        Build and play a pleasant random mix\n"
         "  --import STR    Import and apply a shared mix (e.g. backdrop://rain:55)\n"
         "  --timer MIN     Start sleep timer for MIN minutes (0 cancels)\n"
+        "  --focus ACT     Control focus session (start, stop, or status)\n"
         "  --volume VAL    Set master volume (0-100, or +5 / -5)\n"
         "  --raise         Show and focus the running window\n"
         "  --mini          Toggle compact mini mode (or launch in mini mode)\n"
@@ -116,6 +131,17 @@ std::optional<int> handleCliArguments(int argc, char *argv[], const QString &soc
                 return 1;
             }
             action = "timer:" + QString::fromLocal8Bit(argv[++i]);
+        } else if (arg == "--focus") {
+            if (i + 1 >= argc) {
+                std::fprintf(stderr, "backdrop: --focus requires start, stop, or status\n");
+                return 1;
+            }
+            const QString sub = QString::fromLocal8Bit(argv[++i]).trimmed().toLower();
+            if (sub != "start" && sub != "stop" && sub != "status") {
+                std::fprintf(stderr, "backdrop: --focus expects start, stop, or status\n");
+                return 1;
+            }
+            action = "focus:" + sub;
         } else if (arg == "--volume") {
             if (i + 1 >= argc) {
                 std::fprintf(stderr, "backdrop: --volume requires a value (e.g. 80, +5, -5)\n");
@@ -210,6 +236,12 @@ void CliServer::handleConnection() {
                 m_backend->surpriseMe();
             else if (cmd.startsWith("import:"))
                 m_backend->importMixString(QString::fromUtf8(cmd.mid(7)));
+            else if (cmd == "focus:start")
+                m_backend->startFocusSession();
+            else if (cmd == "focus:stop")
+                m_backend->stopFocusSession();
+            else if (cmd == "focus:status")
+                {}
             else if (cmd.startsWith("timer:")) {
                 bool ok = false;
                 const int mins = QString::fromUtf8(cmd.mid(6)).trimmed().toInt(&ok);

@@ -2,6 +2,10 @@
 
 #include <QClipboard>
 #include <QCoreApplication>
+#include <QDateTime>
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusPendingCall>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -240,12 +244,32 @@ Backend::Backend(const QString &stateFile, const QString &soundsDir, bool enable
         if (m_sleepRemainingSeconds <= 1) {
             m_sleepTimer.stop();
             m_sleepRemainingSeconds = 0;
+            m_sleepTotalSeconds = 0;
             emit sleepTimerChanged();
             pauseWithFade(5000);
             return;
         }
         --m_sleepRemainingSeconds;
+        updateSleepFade();
         emit sleepTimerChanged();
+    });
+
+    m_focusTimer.setInterval(1000);
+    connect(&m_focusTimer, &QTimer::timeout, this, [this] {
+        if (m_focusRemainingSeconds <= 1) {
+            advanceFocusStage();
+            return;
+        }
+        --m_focusRemainingSeconds;
+        emit focusChanged();
+    });
+
+    m_wakeTimer.setSingleShot(true);
+    connect(&m_wakeTimer, &QTimer::timeout, this, &Backend::triggerWakeAlarm);
+
+    connect(&m_mixer, &AudioMixer::fadeOutFinished, this, [this] {
+        if (!m_sleepTimer.isActive())
+            m_mixer.setSleepFadeFactor(1.0f);
     });
 
     m_driftTimer.setInterval(5000);
@@ -271,6 +295,7 @@ Backend::Backend(const QString &stateFile, const QString &soundsDir, bool enable
     if (m_autoplay && activeCount() > 0)
         play();
     syncLivingSoundTimers();
+    scheduleWakeAlarm();
 }
 
 Backend::~Backend() {
@@ -636,6 +661,7 @@ void Backend::play() {
     if (m_playing)
         return;
 
+    updateSleepFade();
     m_playing = true;
     m_mixer.setPlaying(true, 180);
     emit playingChanged();
@@ -1129,7 +1155,9 @@ void Backend::triggerRandomOneShot() {
 
 void Backend::startSleepTimer(int minutes) {
     const int clamped = std::clamp(minutes, 1, 480);
-    m_sleepRemainingSeconds = clamped * 60;
+    m_sleepTotalSeconds = clamped * 60;
+    m_sleepRemainingSeconds = m_sleepTotalSeconds;
+    updateSleepFade();
     m_sleepTimer.start();
     emit sleepTimerChanged();
     if (!m_playing)
@@ -1141,7 +1169,248 @@ void Backend::cancelSleepTimer() {
         return;
     m_sleepTimer.stop();
     m_sleepRemainingSeconds = 0;
+    m_sleepTotalSeconds = 0;
+    m_mixer.setSleepFadeFactor(1.0f);
     emit sleepTimerChanged();
+}
+
+void Backend::setSleepGentleFadeMinutes(int minutes) {
+    const int clamped = std::clamp(minutes, 0, 60);
+    if (m_sleepGentleFadeMinutes == clamped)
+        return;
+    m_sleepGentleFadeMinutes = clamped;
+    updateSleepFade();
+    emit sleepConfigChanged();
+    scheduleSave();
+}
+
+void Backend::setSleepMode(bool enabled) {
+    if (m_sleepMode == enabled)
+        return;
+    m_sleepMode = enabled;
+    emit sleepModeChanged();
+}
+
+void Backend::setWakeEnabled(bool enabled) {
+    if (m_wakeEnabled == enabled)
+        return;
+    m_wakeEnabled = enabled;
+    scheduleWakeAlarm();
+    emit wakeChanged();
+    scheduleSave();
+}
+
+void Backend::setWakeTime(int hour, int minute) {
+    const int h = std::clamp(hour, 0, 23);
+    const int m = std::clamp(minute, 0, 59);
+    if (m_wakeHour == h && m_wakeMinute == m)
+        return;
+    m_wakeHour = h;
+    m_wakeMinute = m;
+    scheduleWakeAlarm();
+    emit wakeChanged();
+    scheduleSave();
+}
+
+void Backend::updateSleepFade() {
+    if (m_sleepGentleFadeMinutes <= 0 || m_sleepRemainingSeconds <= 0 || m_sleepTotalSeconds <= 0) {
+        m_mixer.setSleepFadeFactor(1.0f);
+        return;
+    }
+    const int fadeWindow = std::min(m_sleepTotalSeconds, m_sleepGentleFadeMinutes * 60);
+    if (m_sleepRemainingSeconds >= fadeWindow) {
+        m_mixer.setSleepFadeFactor(1.0f);
+        return;
+    }
+    const double ratio = static_cast<double>(m_sleepRemainingSeconds) / static_cast<double>(std::max(1, fadeWindow));
+    m_mixer.setSleepFadeFactor(static_cast<float>(std::clamp(ratio, 0.05, 1.0)));
+}
+
+void Backend::scheduleWakeAlarm() {
+    m_wakeTimer.stop();
+    if (!m_wakeEnabled)
+        return;
+    const QDateTime now = QDateTime::currentDateTime();
+    QDateTime target(now.date(), QTime(m_wakeHour, m_wakeMinute, 0));
+    if (target <= now)
+        target = target.addDays(1);
+    const qint64 delayMs = now.msecsTo(target);
+    if (delayMs > 0)
+        m_wakeTimer.start(static_cast<int>(std::min<qint64>(delayMs, 86400000LL)));
+}
+
+void Backend::triggerWakeAlarm() {
+    cancelSleepTimer();
+    m_mixer.setSleepFadeFactor(1.0f);
+    if (activeCount() == 0 && !m_model.items().empty()) {
+        m_model.items()[0].active = true;
+        m_model.notifyRow(0, {SoundModel::ActiveRole});
+        m_mixer.setChannelState(m_model.items()[0].id, true, static_cast<float>(m_model.items()[0].volume));
+        emit activeCountChanged();
+        scheduleSave();
+    }
+    if (!m_playing) {
+        m_playing = true;
+        m_mixer.setPlaying(true, 5000);
+        emit playingChanged();
+        syncLivingSoundTimers();
+    }
+    if (m_wakeEnabled)
+        scheduleWakeAlarm();
+}
+
+void Backend::startFocusSession() {
+    m_focusStage = QStringLiteral("work");
+    m_focusCycle = 1;
+    m_focusRemainingSeconds = m_focusWorkMinutes * 60;
+    if (!m_focusWorkPreset.isEmpty())
+        applyPreset(m_focusWorkPreset);
+    else if (!m_playing)
+        play();
+    m_focusTimer.start();
+    emit focusChanged();
+}
+
+void Backend::stopFocusSession() {
+    if (!focusActive())
+        return;
+    m_focusTimer.stop();
+    m_focusStage = QStringLiteral("idle");
+    m_focusRemainingSeconds = 0;
+    m_focusCycle = 0;
+    emit focusChanged();
+}
+
+void Backend::skipFocusStage() {
+    if (!focusActive())
+        return;
+    advanceFocusStage();
+}
+
+void Backend::advanceFocusStage() {
+    if (m_focusStage == QLatin1String("work")) {
+        if (m_focusCycle >= m_focusLongBreakInterval) {
+            m_focusStage = QStringLiteral("long_break");
+            m_focusRemainingSeconds = m_focusLongBreakMinutes * 60;
+            m_focusCycle = 0;
+        } else {
+            m_focusStage = QStringLiteral("break");
+            m_focusRemainingSeconds = m_focusBreakMinutes * 60;
+        }
+        if (!m_focusBreakPreset.isEmpty())
+            applyPreset(m_focusBreakPreset);
+    } else {
+        m_focusStage = QStringLiteral("work");
+        m_focusCycle = std::min(m_focusCycle + 1, m_focusLongBreakInterval);
+        m_focusRemainingSeconds = m_focusWorkMinutes * 60;
+        if (!m_focusWorkPreset.isEmpty())
+            applyPreset(m_focusWorkPreset);
+    }
+
+    if (m_focusChimeEnabled)
+        m_mixer.triggerChime();
+
+    if (m_focusNotifyEnabled) {
+        if (m_focusStage == QLatin1String("work")) {
+            sendDesktopNotification(tr("Focus session"),
+                                    tr("Work session started (%1 min)").arg(m_focusWorkMinutes));
+        } else if (m_focusStage == QLatin1String("long_break")) {
+            sendDesktopNotification(tr("Long break"),
+                                    tr("Take a %1 minute break").arg(m_focusLongBreakMinutes));
+        } else {
+            sendDesktopNotification(tr("Break"),
+                                    tr("Take a %1 minute break").arg(m_focusBreakMinutes));
+        }
+    }
+    emit focusChanged();
+}
+
+void Backend::sendDesktopNotification(const QString &title, const QString &body) {
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (!bus.isConnected())
+        return;
+    QDBusMessage call = QDBusMessage::createMethodCall(
+        QStringLiteral("org.freedesktop.Notifications"),
+        QStringLiteral("/org/freedesktop/Notifications"),
+        QStringLiteral("org.freedesktop.Notifications"),
+        QStringLiteral("Notify"));
+    call << QStringLiteral("Backdrop")
+         << static_cast<uint>(0)
+         << QStringLiteral("backdrop")
+         << title
+         << body
+         << QStringList()
+         << QVariantMap()
+         << 4000;
+    bus.asyncCall(call);
+}
+
+void Backend::setFocusWorkMinutes(int minutes) {
+    const int clamped = std::clamp(minutes, 1, 120);
+    if (m_focusWorkMinutes == clamped)
+        return;
+    m_focusWorkMinutes = clamped;
+    emit focusConfigChanged();
+    scheduleSave();
+}
+
+void Backend::setFocusBreakMinutes(int minutes) {
+    const int clamped = std::clamp(minutes, 1, 60);
+    if (m_focusBreakMinutes == clamped)
+        return;
+    m_focusBreakMinutes = clamped;
+    emit focusConfigChanged();
+    scheduleSave();
+}
+
+void Backend::setFocusLongBreakMinutes(int minutes) {
+    const int clamped = std::clamp(minutes, 1, 60);
+    if (m_focusLongBreakMinutes == clamped)
+        return;
+    m_focusLongBreakMinutes = clamped;
+    emit focusConfigChanged();
+    scheduleSave();
+}
+
+void Backend::setFocusLongBreakInterval(int interval) {
+    const int clamped = std::clamp(interval, 2, 8);
+    if (m_focusLongBreakInterval == clamped)
+        return;
+    m_focusLongBreakInterval = clamped;
+    emit focusConfigChanged();
+    scheduleSave();
+}
+
+void Backend::setFocusWorkPreset(const QString &name) {
+    if (m_focusWorkPreset == name)
+        return;
+    m_focusWorkPreset = name;
+    emit focusConfigChanged();
+    scheduleSave();
+}
+
+void Backend::setFocusBreakPreset(const QString &name) {
+    if (m_focusBreakPreset == name)
+        return;
+    m_focusBreakPreset = name;
+    emit focusConfigChanged();
+    scheduleSave();
+}
+
+void Backend::setFocusChimeEnabled(bool enabled) {
+    if (m_focusChimeEnabled == enabled)
+        return;
+    m_focusChimeEnabled = enabled;
+    emit focusConfigChanged();
+    scheduleSave();
+}
+
+void Backend::setFocusNotifyEnabled(bool enabled) {
+    if (m_focusNotifyEnabled == enabled)
+        return;
+    m_focusNotifyEnabled = enabled;
+    emit focusConfigChanged();
+    scheduleSave();
 }
 
 void Backend::setWindowSize(int width, int height) {
@@ -1188,6 +1457,16 @@ QByteArray Backend::statusJson() const {
         {"oneShotsEnabled", m_oneShotsEnabled},
         {"oneShotsIntensity", m_oneShotsIntensity},
         {"sleepRemainingSeconds", m_sleepRemainingSeconds},
+        {"sleepGentleFadeMinutes", m_sleepGentleFadeMinutes},
+        {"sleepMode", m_sleepMode},
+        {"wakeEnabled", m_wakeEnabled},
+        {"wakeHour", m_wakeHour},
+        {"wakeMinute", m_wakeMinute},
+        {"focusActive", focusActive()},
+        {"focusStage", m_focusStage},
+        {"focusRemainingSeconds", m_focusRemainingSeconds},
+        {"focusCycle", m_focusCycle},
+        {"focusLongBreakInterval", m_focusLongBreakInterval},
         {"activeCount", activeCount()},
         {"currentPreset", m_currentPreset},
         {"activeSounds", active},
@@ -1265,6 +1544,30 @@ void Backend::loadState() {
                 it.value() = evObj[it.key()].toBool();
         }
     }
+    if (root.contains("sleepGentleFadeMinutes") && root["sleepGentleFadeMinutes"].isDouble())
+        m_sleepGentleFadeMinutes = std::clamp(root["sleepGentleFadeMinutes"].toInt(), 0, 60);
+    if (root.contains("wakeEnabled") && root["wakeEnabled"].isBool())
+        m_wakeEnabled = root["wakeEnabled"].toBool();
+    if (root.contains("wakeHour") && root["wakeHour"].isDouble())
+        m_wakeHour = std::clamp(root["wakeHour"].toInt(), 0, 23);
+    if (root.contains("wakeMinute") && root["wakeMinute"].isDouble())
+        m_wakeMinute = std::clamp(root["wakeMinute"].toInt(), 0, 59);
+    if (root.contains("focusWorkMinutes") && root["focusWorkMinutes"].isDouble())
+        m_focusWorkMinutes = std::clamp(root["focusWorkMinutes"].toInt(), 1, 120);
+    if (root.contains("focusBreakMinutes") && root["focusBreakMinutes"].isDouble())
+        m_focusBreakMinutes = std::clamp(root["focusBreakMinutes"].toInt(), 1, 60);
+    if (root.contains("focusLongBreakMinutes") && root["focusLongBreakMinutes"].isDouble())
+        m_focusLongBreakMinutes = std::clamp(root["focusLongBreakMinutes"].toInt(), 1, 60);
+    if (root.contains("focusLongBreakInterval") && root["focusLongBreakInterval"].isDouble())
+        m_focusLongBreakInterval = std::clamp(root["focusLongBreakInterval"].toInt(), 2, 8);
+    if (root.contains("focusWorkPreset") && root["focusWorkPreset"].isString())
+        m_focusWorkPreset = root["focusWorkPreset"].toString();
+    if (root.contains("focusBreakPreset") && root["focusBreakPreset"].isString())
+        m_focusBreakPreset = root["focusBreakPreset"].toString();
+    if (root.contains("focusChimeEnabled") && root["focusChimeEnabled"].isBool())
+        m_focusChimeEnabled = root["focusChimeEnabled"].toBool();
+    if (root.contains("focusNotifyEnabled") && root["focusNotifyEnabled"].isBool())
+        m_focusNotifyEnabled = root["focusNotifyEnabled"].toBool();
     if (root.contains("windowWidth") && root["windowWidth"].isDouble())
         m_windowWidth = std::clamp(root["windowWidth"].toInt(), 360, 2000);
     if (root.contains("windowHeight") && root["windowHeight"].isDouble())
@@ -1435,6 +1738,18 @@ void Backend::saveStateNow() {
         {"oneShotsEnabled", m_oneShotsEnabled},
         {"oneShotsIntensity", m_oneShotsIntensity},
         {"oneShotEvents", oneShotEventsObj},
+        {"sleepGentleFadeMinutes", m_sleepGentleFadeMinutes},
+        {"wakeEnabled", m_wakeEnabled},
+        {"wakeHour", m_wakeHour},
+        {"wakeMinute", m_wakeMinute},
+        {"focusWorkMinutes", m_focusWorkMinutes},
+        {"focusBreakMinutes", m_focusBreakMinutes},
+        {"focusLongBreakMinutes", m_focusLongBreakMinutes},
+        {"focusLongBreakInterval", m_focusLongBreakInterval},
+        {"focusWorkPreset", m_focusWorkPreset},
+        {"focusBreakPreset", m_focusBreakPreset},
+        {"focusChimeEnabled", m_focusChimeEnabled},
+        {"focusNotifyEnabled", m_focusNotifyEnabled},
         {"windowWidth", m_windowWidth},
         {"windowHeight", m_windowHeight},
         {"currentPreset", m_currentPreset},
