@@ -38,14 +38,19 @@ public:
     void registerChannel(const QString &id, const QString &filePath, NoiseKind noise = NoiseKind::None);
     void removeChannel(const QString &id);
     void setChannelState(const QString &id, bool active, float volume, int fadeDurationMs = 180);
+    void registerOneShot(const QString &id, const QString &filePath);
+    void triggerOneShot(const QString &id, float gain = 0.5f, float pan = 0.0f);
     void setMasterVolume(float volume);
     void setPlaying(bool playing, int fadeDurationMs = 180);
 
     bool isAudioRunning() const;
     bool isChannelLoaded(const QString &id) const;
     bool isChannelLoading(const QString &id) const;
+    bool isOneShotLoaded(const QString &id) const;
+    int activeOneShotCount() const;
     QString channelError(const QString &id) const;
     size_t channelFrameCount(const QString &id) const;
+    float channelVolume(const QString &id) const;
 
     // Renders interleaved stereo float32 frames into out (size = frames * 2).
     // Returns true if audio is still active or fading out.
@@ -95,10 +100,29 @@ private:
         QString id;
         QString filePath;
         uint64_t generation = 0;
+        bool isOneShot = false;
     };
 
-    static DecodedAudio decodeFile(const QString &filePath);
-    void enqueueDecode(const QString &id, const QString &filePath, uint64_t generation);
+    struct OneShotSample {
+        QString id;
+        QString filePath;
+        bool loaded = false;
+        bool decoding = false;
+        bool hasPending = false;
+        float pendingGain = 0.5f;
+        float pendingPan = 0.0f;
+        std::shared_ptr<const std::vector<int16_t>> pcm;
+    };
+
+    struct ActiveOneShot {
+        std::shared_ptr<const std::vector<int16_t>> pcm;
+        size_t cursor = 0;
+        float gainL = 0.5f;
+        float gainR = 0.5f;
+    };
+
+    static DecodedAudio decodeFile(const QString &filePath, bool loopCrossfade = true);
+    void enqueueDecode(const QString &id, const QString &filePath, uint64_t generation, bool isOneShot = false);
     void decodeWorkerLoop();
     void ensureSinkStarted();
     void stopSinkIfIdle();
@@ -108,6 +132,8 @@ private:
     bool m_audioOutputEnabled = true;
     mutable QMutex m_mutex;
     std::vector<Channel> m_channels;
+    std::vector<OneShotSample> m_oneShotSamples;
+    std::vector<ActiveOneShot> m_activeOneShots;
     uint64_t m_nextGeneration = 1;
     bool m_playing = false;
     float m_masterVolume = 0.8f;

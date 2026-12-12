@@ -150,8 +150,73 @@ void AudioMixer::setChannelState(const QString &id, bool active, float volume, i
 
     if (needsLoad) {
         emit channelLoadingChanged(id, true);
-        enqueueDecode(id, pathToLoad, generation);
+        enqueueDecode(id, pathToLoad, generation, false);
     }
+
+    if (shouldStart)
+        ensureSinkStarted();
+}
+
+void AudioMixer::registerOneShot(const QString &id, const QString &filePath) {
+    QMutexLocker lock(&m_mutex);
+    for (auto &sample : m_oneShotSamples) {
+        if (sample.id == id) {
+            sample.filePath = filePath;
+            sample.loaded = false;
+            sample.decoding = false;
+            sample.hasPending = false;
+            sample.pcm.reset();
+            return;
+        }
+    }
+    OneShotSample sample;
+    sample.id = id;
+    sample.filePath = filePath;
+    m_oneShotSamples.push_back(std::move(sample));
+}
+
+void AudioMixer::triggerOneShot(const QString &id, float gain, float pan) {
+    const float clampedGain = std::clamp(gain, 0.0f, 1.0f);
+    const float clampedPan = std::clamp(pan, -1.0f, 1.0f);
+    if (clampedGain <= 0.0001f)
+        return;
+
+    constexpr float kQuarterPi = 0.7853981633974483f;
+    constexpr float kSqrt2 = 1.4142135623730951f;
+    const float angle = (clampedPan + 1.0f) * kQuarterPi;
+    const float gainL = clampedGain * std::cos(angle) * kSqrt2;
+    const float gainR = clampedGain * std::sin(angle) * kSqrt2;
+
+    QString pathToLoad;
+    bool needsLoad = false;
+    bool shouldStart = false;
+
+    {
+        QMutexLocker lock(&m_mutex);
+        for (auto &sample : m_oneShotSamples) {
+            if (sample.id != id)
+                continue;
+            if (sample.loaded) {
+                if (sample.pcm && !sample.pcm->empty()) {
+                    m_activeOneShots.push_back({sample.pcm, 0, gainL, gainR});
+                    shouldStart = m_playing;
+                }
+            } else {
+                sample.hasPending = true;
+                sample.pendingGain = clampedGain;
+                sample.pendingPan = clampedPan;
+                if (!sample.decoding) {
+                    sample.decoding = true;
+                    needsLoad = true;
+                    pathToLoad = sample.filePath;
+                }
+            }
+            break;
+        }
+    }
+
+    if (needsLoad)
+        enqueueDecode(id, pathToLoad, 0, true);
 
     if (shouldStart)
         ensureSinkStarted();
@@ -190,7 +255,7 @@ void AudioMixer::setPlaying(bool playing, int fadeDurationMs) {
 
     for (const auto &req : toLoad) {
         emit channelLoadingChanged(req.id, true);
-        enqueueDecode(req.id, req.filePath, req.generation);
+        enqueueDecode(req.id, req.filePath, req.generation, false);
     }
 
     if (playing && hasAnyActive)
@@ -221,6 +286,20 @@ bool AudioMixer::isChannelLoading(const QString &id) const {
     return false;
 }
 
+bool AudioMixer::isOneShotLoaded(const QString &id) const {
+    QMutexLocker lock(&m_mutex);
+    for (const auto &s : m_oneShotSamples) {
+        if (s.id == id)
+            return s.loaded;
+    }
+    return false;
+}
+
+int AudioMixer::activeOneShotCount() const {
+    QMutexLocker lock(&m_mutex);
+    return static_cast<int>(m_activeOneShots.size());
+}
+
 QString AudioMixer::channelError(const QString &id) const {
     QMutexLocker lock(&m_mutex);
     for (const auto &ch : m_channels) {
@@ -237,6 +316,15 @@ size_t AudioMixer::channelFrameCount(const QString &id) const {
             return ch.pcm.size() / Channels;
     }
     return 0;
+}
+
+float AudioMixer::channelVolume(const QString &id) const {
+    QMutexLocker lock(&m_mutex);
+    for (const auto &ch : m_channels) {
+        if (ch.id == id)
+            return ch.volume;
+    }
+    return 0.0f;
 }
 
 void AudioMixer::applyLoopCrossfade(std::vector<int16_t> &pcm, int crossfadeFrames) {
@@ -263,7 +351,7 @@ void AudioMixer::applyLoopCrossfade(std::vector<int16_t> &pcm, int crossfadeFram
     pcm.resize(loopFrames * Channels);
 }
 
-AudioMixer::DecodedAudio AudioMixer::decodeFile(const QString &filePath) {
+AudioMixer::DecodedAudio AudioMixer::decodeFile(const QString &filePath, bool loopCrossfade) {
     DecodedAudio result;
 
     if (filePath.isEmpty()) {
@@ -328,17 +416,18 @@ AudioMixer::DecodedAudio AudioMixer::decodeFile(const QString &filePath) {
         result.pcm = std::move(stereo);
     }
 
-    applyLoopCrossfade(result.pcm);
+    if (loopCrossfade)
+        applyLoopCrossfade(result.pcm);
     return result;
 }
 
-void AudioMixer::enqueueDecode(const QString &id, const QString &filePath, uint64_t generation) {
+void AudioMixer::enqueueDecode(const QString &id, const QString &filePath, uint64_t generation, bool isOneShot) {
     std::lock_guard<std::mutex> lock(m_decodeMutex);
     if (m_decodeStop)
         return;
     if (!m_decodeThread.joinable())
         m_decodeThread = std::thread(&AudioMixer::decodeWorkerLoop, this);
-    m_decodeQueue.push_back({id, filePath, generation});
+    m_decodeQueue.push_back({id, filePath, generation, isOneShot});
     m_decodeCv.notify_one();
 }
 
@@ -355,12 +444,42 @@ void AudioMixer::decodeWorkerLoop() {
         }
 
         // Decode off the UI/audio threads so first toggle stays responsive.
-        DecodedAudio decoded = decodeFile(req.filePath);
+        DecodedAudio decoded = decodeFile(req.filePath, !req.isOneShot);
 
         {
             std::lock_guard<std::mutex> lock(m_decodeMutex);
             if (m_decodeStop)
                 return;
+        }
+
+        if (req.isOneShot) {
+            bool shouldTrigger = false;
+            float pendingGain = 0.0f;
+            float pendingPan = 0.0f;
+            {
+                QMutexLocker lock(&m_mutex);
+                for (auto &sample : m_oneShotSamples) {
+                    if (sample.id != req.id)
+                        continue;
+                    sample.loaded = true;
+                    sample.decoding = false;
+                    if (!decoded.pcm.empty())
+                        sample.pcm = std::make_shared<const std::vector<int16_t>>(std::move(decoded.pcm));
+                    if (sample.hasPending) {
+                        sample.hasPending = false;
+                        pendingGain = sample.pendingGain;
+                        pendingPan = sample.pendingPan;
+                        shouldTrigger = m_playing && sample.pcm && !sample.pcm->empty();
+                    }
+                    break;
+                }
+            }
+            if (shouldTrigger) {
+                QMetaObject::invokeMethod(this, [this, id = req.id, pendingGain, pendingPan] {
+                    triggerOneShot(id, pendingGain, pendingPan);
+                }, Qt::QueuedConnection);
+            }
+            continue;
         }
 
         QString errMsg;
@@ -532,12 +651,31 @@ bool AudioMixer::renderFrames(float *out, int frames) {
                         ch.frameCursor = (ch.frameCursor + 1) % totalFrames;
                     }
                 }
+
+                for (auto &shot : m_activeOneShots) {
+                    const size_t totalFrames = shot.pcm ? shot.pcm->size() / Channels : 0;
+                    if (shot.cursor < totalFrames) {
+                        const size_t idx = shot.cursor * Channels;
+                        mixL += static_cast<float>((*shot.pcm)[idx]) * kInvInt16 * shot.gainL;
+                        mixR += static_cast<float>((*shot.pcm)[idx + 1]) * kInvInt16 * shot.gainR;
+                        ++shot.cursor;
+                    }
+                }
             }
 
             constexpr float kMakeupGain = 1.65f;
             out[static_cast<size_t>(i) * 2] = softClip(mixL * m_currentMasterGain * kMakeupGain);
             out[static_cast<size_t>(i) * 2 + 1] = softClip(mixR * m_currentMasterGain * kMakeupGain);
         }
+
+        m_activeOneShots.erase(
+            std::remove_if(m_activeOneShots.begin(), m_activeOneShots.end(),
+                           [](const ActiveOneShot &shot) {
+                               return !shot.pcm || shot.cursor >= shot.pcm->size() / Channels;
+                           }),
+            m_activeOneShots.end());
+        if (!m_playing && m_currentMasterGain <= 0.0001f)
+            m_activeOneShots.clear();
 
         stillActive = m_playing || m_currentMasterGain > 0.0001f;
         if (!m_playing && m_currentMasterGain <= 0.0001f && !m_notifiedFadeOut) {
