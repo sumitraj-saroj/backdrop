@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Backdrop
+Comment=One line on what it does
+Exec=backdrop %f
+Icon=backdrop
+Terminal=false
+Categories=Utility;
+StartupWMClass=backdrop
