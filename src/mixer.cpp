@@ -120,11 +120,14 @@ void AudioMixer::removeChannel(const QString &id) {
                         m_decodeQueue.end());
 }
 
-void AudioMixer::setChannelState(const QString &id, bool active, float volume) {
+void AudioMixer::setChannelState(const QString &id, bool active, float volume, int fadeDurationMs) {
     QString pathToLoad;
     uint64_t generation = 0;
     bool needsLoad = false;
     bool shouldStart = false;
+
+    const float seconds = std::max(0.01f, static_cast<float>(fadeDurationMs) / 1000.0f);
+    const float step = fadeDurationMs <= 0 ? 1.0f : (1.0f / (seconds * SampleRate));
 
     {
         QMutexLocker lock(&m_mutex);
@@ -133,6 +136,7 @@ void AudioMixer::setChannelState(const QString &id, bool active, float volume) {
                 continue;
             ch.active = active;
             ch.volume = std::clamp(volume, 0.0f, 1.0f);
+            ch.fadeStep = step;
             if (active && ch.noise == NoiseKind::None && !ch.loaded && !ch.decoding) {
                 ch.decoding = true;
                 needsLoad = true;
@@ -510,9 +514,9 @@ bool AudioMixer::renderFrames(float *out, int frames) {
                     const bool ready = (ch.noise != NoiseKind::None || ch.loaded);
                     const float targetGain = (ch.active && ready) ? ch.volume : 0.0f;
                     if (ch.currentGain < targetGain)
-                        ch.currentGain = std::min(targetGain, ch.currentGain + kChannelFadeStep);
+                        ch.currentGain = std::min(targetGain, ch.currentGain + ch.fadeStep);
                     else if (ch.currentGain > targetGain)
-                        ch.currentGain = std::max(targetGain, ch.currentGain - kChannelFadeStep);
+                        ch.currentGain = std::max(targetGain, ch.currentGain - ch.fadeStep);
 
                     if (ch.currentGain <= 0.00001f)
                         continue;

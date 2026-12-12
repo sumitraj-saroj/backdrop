@@ -37,7 +37,7 @@ public:
 
     void registerChannel(const QString &id, const QString &filePath, NoiseKind noise = NoiseKind::None);
     void removeChannel(const QString &id);
-    void setChannelState(const QString &id, bool active, float volume);
+    void setChannelState(const QString &id, bool active, float volume, int fadeDurationMs = 180);
     void setMasterVolume(float volume);
     void setPlaying(bool playing, int fadeDurationMs = 180);
 
@@ -75,6 +75,7 @@ private:
         bool active = false;
         float volume = 0.5f;
         float currentGain = 0.0f;
+        float fadeStep = 1.0f / (0.18f * SampleRate);
         bool loaded = false;
         bool decoding = false;
         uint64_t generation = 0;
