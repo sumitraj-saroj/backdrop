@@ -13,26 +13,44 @@
 
 class MixerDevice : public QIODevice {
 public:
-    explicit MixerDevice(AudioMixer *mixer, QObject *parent = nullptr)
-        : QIODevice(parent), m_mixer(mixer) {}
+    explicit MixerDevice(AudioMixer *mixer, bool int16Output = false, QObject *parent = nullptr)
+        : QIODevice(parent), m_mixer(mixer), m_int16Output(int16Output) {}
+
+    bool isSequential() const override { return true; }
+    bool atEnd() const override { return false; }
 
     qint64 readData(char *data, qint64 maxlen) override {
-        const qint64 frameBytes = AudioMixer::Channels * static_cast<qint64>(sizeof(float));
+        const int sampleBytes = m_int16Output ? static_cast<int>(sizeof(int16_t)) : static_cast<int>(sizeof(float));
+        const qint64 frameBytes = AudioMixer::Channels * sampleBytes;
         const int frames = static_cast<int>(maxlen / frameBytes);
         if (frames <= 0)
             return 0;
-        m_mixer->renderFrames(reinterpret_cast<float *>(data), frames);
+
+        if (!m_int16Output) {
+            m_mixer->renderFrames(reinterpret_cast<float *>(data), frames);
+        } else {
+            m_scratch.resize(static_cast<size_t>(frames) * AudioMixer::Channels);
+            m_mixer->renderFrames(m_scratch.data(), frames);
+            auto *dst = reinterpret_cast<int16_t *>(data);
+            for (size_t i = 0; i < m_scratch.size(); ++i) {
+                const float clamped = std::clamp(m_scratch[i], -1.0f, 1.0f);
+                dst[i] = static_cast<int16_t>(clamped * 32767.0f);
+            }
+        }
         return static_cast<qint64>(frames) * frameBytes;
     }
 
     qint64 writeData(const char *, qint64) override { return 0; }
 
     qint64 bytesAvailable() const override {
-        return 4096 * AudioMixer::Channels * static_cast<qint64>(sizeof(float)) + QIODevice::bytesAvailable();
+        const int sampleBytes = m_int16Output ? static_cast<int>(sizeof(int16_t)) : static_cast<int>(sizeof(float));
+        return 4096 * AudioMixer::Channels * sampleBytes + QIODevice::bytesAvailable();
     }
 
 private:
     AudioMixer *m_mixer;
+    bool m_int16Output = false;
+    std::vector<float> m_scratch;
 };
 
 namespace {
@@ -253,18 +271,22 @@ void AudioMixer::ensureSinkStarted() {
     format.setChannelCount(Channels);
     format.setSampleFormat(QAudioFormat::Float);
 
+    bool useInt16 = false;
     if (!device.isFormatSupported(format)) {
-        emit audioError(tr("Audio output device does not support 44.1 kHz stereo float"));
-        return;
+        format.setSampleFormat(QAudioFormat::Int16);
+        useInt16 = true;
+        if (!device.isFormatSupported(format)) {
+            emit audioError(tr("Audio output device does not support 44.1 kHz stereo float"));
+            return;
+        }
     }
 
-    if (!m_device) {
-        m_device = std::make_unique<MixerDevice>(this);
-        m_device->open(QIODevice::ReadOnly);
-    }
+    m_device = std::make_unique<MixerDevice>(this, useInt16);
+    m_device->open(QIODevice::ReadOnly | QIODevice::Unbuffered);
 
     m_sink = std::make_unique<QAudioSink>(device, format);
-    m_sink->setBufferSize(4096 * Channels * static_cast<int>(sizeof(float)));
+    const int sampleBytes = useInt16 ? static_cast<int>(sizeof(int16_t)) : static_cast<int>(sizeof(float));
+    m_sink->setBufferSize(4096 * Channels * sampleBytes);
     m_sink->start(m_device.get());
 
     if (m_sink->error() != QAudio::NoError) {
