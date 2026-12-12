@@ -83,6 +83,14 @@ AudioMixer::AudioMixer(bool enableAudioOutput, QObject *parent)
 
 AudioMixer::~AudioMixer() {
     resetAudioOutput();
+    {
+        std::lock_guard<std::mutex> lock(m_decodeMutex);
+        m_decodeStop = true;
+        m_decodeQueue.clear();
+    }
+    m_decodeCv.notify_all();
+    if (m_decodeThread.joinable())
+        m_decodeThread.join();
 }
 
 void AudioMixer::registerChannel(const QString &id, const QString &filePath, NoiseKind noise) {
@@ -91,6 +99,7 @@ void AudioMixer::registerChannel(const QString &id, const QString &filePath, Noi
     ch.id = id;
     ch.filePath = filePath;
     ch.noise = noise;
+    ch.generation = m_nextGeneration++;
     // Give each channel distinct stereo seeds so L/R noise is uncorrelated.
     const uint32_t seed = static_cast<uint32_t>(m_channels.size() + 1) * 2654435761u;
     ch.noiseL.rng = seed ^ 0xA5A5A5A5u;
@@ -99,14 +108,21 @@ void AudioMixer::registerChannel(const QString &id, const QString &filePath, Noi
 }
 
 void AudioMixer::removeChannel(const QString &id) {
-    QMutexLocker lock(&m_mutex);
-    m_channels.erase(std::remove_if(m_channels.begin(), m_channels.end(),
-                                    [&](const Channel &ch) { return ch.id == id; }),
-                     m_channels.end());
+    {
+        QMutexLocker lock(&m_mutex);
+        m_channels.erase(std::remove_if(m_channels.begin(), m_channels.end(),
+                                        [&](const Channel &ch) { return ch.id == id; }),
+                         m_channels.end());
+    }
+    std::lock_guard<std::mutex> decodeLock(m_decodeMutex);
+    m_decodeQueue.erase(std::remove_if(m_decodeQueue.begin(), m_decodeQueue.end(),
+                                       [&](const DecodeRequest &req) { return req.id == id; }),
+                        m_decodeQueue.end());
 }
 
 void AudioMixer::setChannelState(const QString &id, bool active, float volume) {
     QString pathToLoad;
+    uint64_t generation = 0;
     bool needsLoad = false;
     bool shouldStart = false;
 
@@ -117,39 +133,19 @@ void AudioMixer::setChannelState(const QString &id, bool active, float volume) {
                 continue;
             ch.active = active;
             ch.volume = std::clamp(volume, 0.0f, 1.0f);
-            if (active && ch.noise == NoiseKind::None && !ch.loaded) {
+            if (active && ch.noise == NoiseKind::None && !ch.loaded && !ch.decoding) {
+                ch.decoding = true;
                 needsLoad = true;
                 pathToLoad = ch.filePath;
+                generation = ch.generation;
             }
             shouldStart = m_playing && active;
             break;
         }
     }
 
-    if (needsLoad) {
-        // Decode outside m_mutex so the real-time audio callback never stalls on disk I/O.
-        DecodedAudio decoded = decodeFile(pathToLoad);
-        QString errMsg;
-        bool errChanged = false;
-        {
-            QMutexLocker lock(&m_mutex);
-            for (auto &ch : m_channels) {
-                if (ch.id != id)
-                    continue;
-                ch.loaded = true;
-                ch.pcm = std::move(decoded.pcm);
-                ch.frameCursor = 0;
-                if (ch.error != decoded.error) {
-                    ch.error = decoded.error;
-                    errMsg = ch.error;
-                    errChanged = true;
-                }
-                break;
-            }
-        }
-        if (errChanged)
-            emit channelErrorChanged(id, errMsg);
-    }
+    if (needsLoad)
+        enqueueDecode(id, pathToLoad, generation);
 
     if (shouldStart)
         ensureSinkStarted();
@@ -163,7 +159,7 @@ void AudioMixer::setMasterVolume(float volume) {
 void AudioMixer::setPlaying(bool playing, int fadeDurationMs) {
     bool hasAnyActive = false;
     bool alreadySilent = false;
-    QList<QPair<QString, QString>> toLoad;
+    std::vector<DecodeRequest> toLoad;
 
     {
         QMutexLocker lock(&m_mutex);
@@ -177,36 +173,17 @@ void AudioMixer::setPlaying(bool playing, int fadeDurationMs) {
             for (auto &ch : m_channels) {
                 if (ch.active) {
                     hasAnyActive = true;
-                    if (ch.noise == NoiseKind::None && !ch.loaded)
-                        toLoad.append({ch.id, ch.filePath});
+                    if (ch.noise == NoiseKind::None && !ch.loaded && !ch.decoding) {
+                        ch.decoding = true;
+                        toLoad.push_back({ch.id, ch.filePath, ch.generation});
+                    }
                 }
             }
         }
     }
 
-    for (const auto &pair : toLoad) {
-        DecodedAudio decoded = decodeFile(pair.second);
-        QString errMsg;
-        bool errChanged = false;
-        {
-            QMutexLocker lock(&m_mutex);
-            for (auto &ch : m_channels) {
-                if (ch.id != pair.first)
-                    continue;
-                ch.loaded = true;
-                ch.pcm = std::move(decoded.pcm);
-                ch.frameCursor = 0;
-                if (ch.error != decoded.error) {
-                    ch.error = decoded.error;
-                    errMsg = ch.error;
-                    errChanged = true;
-                }
-                break;
-            }
-        }
-        if (errChanged)
-            emit channelErrorChanged(pair.first, errMsg);
-    }
+    for (const auto &req : toLoad)
+        enqueueDecode(req.id, req.filePath, req.generation);
 
     if (playing && hasAnyActive)
         ensureSinkStarted();
@@ -216,6 +193,15 @@ void AudioMixer::setPlaying(bool playing, int fadeDurationMs) {
 
 bool AudioMixer::isAudioRunning() const {
     return m_sink && m_sink->state() == QAudio::ActiveState;
+}
+
+bool AudioMixer::isChannelLoaded(const QString &id) const {
+    QMutexLocker lock(&m_mutex);
+    for (const auto &ch : m_channels) {
+        if (ch.id == id)
+            return ch.noise != NoiseKind::None || ch.loaded;
+    }
+    return false;
 }
 
 QString AudioMixer::channelError(const QString &id) const {
@@ -327,6 +313,69 @@ AudioMixer::DecodedAudio AudioMixer::decodeFile(const QString &filePath) {
 
     applyLoopCrossfade(result.pcm);
     return result;
+}
+
+void AudioMixer::enqueueDecode(const QString &id, const QString &filePath, uint64_t generation) {
+    std::lock_guard<std::mutex> lock(m_decodeMutex);
+    if (m_decodeStop)
+        return;
+    if (!m_decodeThread.joinable())
+        m_decodeThread = std::thread(&AudioMixer::decodeWorkerLoop, this);
+    m_decodeQueue.push_back({id, filePath, generation});
+    m_decodeCv.notify_one();
+}
+
+void AudioMixer::decodeWorkerLoop() {
+    for (;;) {
+        DecodeRequest req;
+        {
+            std::unique_lock<std::mutex> lock(m_decodeMutex);
+            m_decodeCv.wait(lock, [this] { return m_decodeStop || !m_decodeQueue.empty(); });
+            if (m_decodeStop)
+                return;
+            req = std::move(m_decodeQueue.front());
+            m_decodeQueue.pop_front();
+        }
+
+        // Decode off the UI/audio threads so first toggle stays responsive.
+        DecodedAudio decoded = decodeFile(req.filePath);
+
+        {
+            std::lock_guard<std::mutex> lock(m_decodeMutex);
+            if (m_decodeStop)
+                return;
+        }
+
+        QString errMsg;
+        bool errChanged = false;
+        bool updated = false;
+        {
+            QMutexLocker lock(&m_mutex);
+            for (auto &ch : m_channels) {
+                if (ch.id != req.id || ch.generation != req.generation)
+                    continue;
+                ch.loaded = true;
+                ch.decoding = false;
+                ch.pcm = std::move(decoded.pcm);
+                ch.frameCursor = 0;
+                updated = true;
+                if (ch.error != decoded.error) {
+                    ch.error = decoded.error;
+                    errMsg = ch.error;
+                    errChanged = true;
+                }
+                break;
+            }
+        }
+
+        if (updated) {
+            QMetaObject::invokeMethod(this, [this, id = req.id, errMsg, errChanged] {
+                if (errChanged)
+                    emit channelErrorChanged(id, errMsg);
+                emit channelLoaded(id);
+            }, Qt::QueuedConnection);
+        }
+    }
 }
 
 void AudioMixer::ensureSinkStarted() {
@@ -444,7 +493,8 @@ bool AudioMixer::renderFrames(float *out, int frames) {
 
             if (m_currentMasterGain > 0.00001f) {
                 for (auto &ch : m_channels) {
-                    const float targetGain = ch.active ? ch.volume : 0.0f;
+                    const bool ready = (ch.noise != NoiseKind::None || ch.loaded);
+                    const float targetGain = (ch.active && ready) ? ch.volume : 0.0f;
                     if (ch.currentGain < targetGain)
                         ch.currentGain = std::min(targetGain, ch.currentGain + kChannelFadeStep);
                     else if (ch.currentGain > targetGain)

@@ -3,8 +3,12 @@
 #include <QMutex>
 #include <QObject>
 #include <QString>
+#include <condition_variable>
 #include <cstdint>
+#include <deque>
 #include <memory>
+#include <mutex>
+#include <thread>
 #include <vector>
 
 class QAudioSink;
@@ -38,6 +42,7 @@ public:
     void setPlaying(bool playing, int fadeDurationMs = 180);
 
     bool isAudioRunning() const;
+    bool isChannelLoaded(const QString &id) const;
     QString channelError(const QString &id) const;
     size_t channelFrameCount(const QString &id) const;
 
@@ -51,6 +56,7 @@ public:
 signals:
     void audioError(const QString &message);
     void channelErrorChanged(const QString &id, const QString &message);
+    void channelLoaded(const QString &id);
     void fadeOutFinished();
 
 private:
@@ -68,6 +74,8 @@ private:
         float volume = 0.5f;
         float currentGain = 0.0f;
         bool loaded = false;
+        bool decoding = false;
+        uint64_t generation = 0;
         QString error;
         std::vector<int16_t> pcm; // interleaved stereo at SampleRate
         size_t frameCursor = 0;
@@ -80,7 +88,15 @@ private:
         QString error;
     };
 
+    struct DecodeRequest {
+        QString id;
+        QString filePath;
+        uint64_t generation = 0;
+    };
+
     static DecodedAudio decodeFile(const QString &filePath);
+    void enqueueDecode(const QString &id, const QString &filePath, uint64_t generation);
+    void decodeWorkerLoop();
     void ensureSinkStarted();
     void stopSinkIfIdle();
     void resetAudioOutput();
@@ -89,11 +105,18 @@ private:
     bool m_audioOutputEnabled = true;
     mutable QMutex m_mutex;
     std::vector<Channel> m_channels;
+    uint64_t m_nextGeneration = 1;
     bool m_playing = false;
     float m_masterVolume = 0.8f;
     float m_currentMasterGain = 0.0f;
     float m_masterStepPerSample = 1.0f / (0.18f * SampleRate);
     bool m_notifiedFadeOut = false;
+
+    std::mutex m_decodeMutex;
+    std::condition_variable m_decodeCv;
+    std::deque<DecodeRequest> m_decodeQueue;
+    bool m_decodeStop = false;
+    std::thread m_decodeThread;
 
     std::unique_ptr<MixerDevice> m_device;
     std::unique_ptr<QAudioSink> m_sink;

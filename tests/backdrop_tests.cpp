@@ -1,4 +1,5 @@
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -250,11 +251,12 @@ private slots:
 
         // Missing file reports error cleanly without crashing.
         mixer.setChannelState("missing", true, 0.5f);
-        QVERIFY(!mixer.channelError("missing").isEmpty());
+        QTRY_VERIFY(!mixer.channelError("missing").isEmpty());
 
         // Real Ogg Vorbis + real-time Pink noise mix with smooth fade-in.
         mixer.setChannelState("rain", true, 0.6f);
         mixer.setChannelState("pink", true, 0.4f);
+        QTRY_VERIFY(mixer.isChannelLoaded("rain"));
         QVERIFY(mixer.channelError("rain").isEmpty());
         mixer.setPlaying(true, 50);
 
@@ -324,6 +326,7 @@ private slots:
         mixer.registerChannel("step", wavPath, AudioMixer::NoiseKind::None);
         mixer.setMasterVolume(1.0f);
         mixer.setChannelState("step", true, 1.0f);
+        QTRY_VERIFY(mixer.isChannelLoaded("step"));
         QVERIFY(mixer.channelError("step").isEmpty());
         const size_t loopFrames = mixer.channelFrameCount("step");
         QCOMPARE(loopFrames, static_cast<size_t>(AudioMixer::SampleRate - AudioMixer::SampleRate / 5));
@@ -348,6 +351,7 @@ private slots:
             oggMixer.registerChannel(name, path, AudioMixer::NoiseKind::None);
             oggMixer.setMasterVolume(0.8f);
             oggMixer.setChannelState(name, true, 0.8f);
+            QTRY_VERIFY(oggMixer.isChannelLoaded(name));
             const size_t frames = oggMixer.channelFrameCount(name);
             QVERIFY(frames > 10000);
             oggMixer.setPlaying(true, 10);
@@ -365,6 +369,32 @@ private slots:
                 wrapJump = std::max(wrapJump, std::abs(wrap[i] - wrap[i - 2]));
             QVERIFY2(wrapJump < 0.15f, qPrintable(QString("%1 wrap jump too large: %2").arg(name).arg(wrapJump)));
         }
+    }
+
+    void firstToggleDecodesOffMainThread() {
+        const QString riverPath = QFileInfo(QFINDTESTDATA("../sounds/river.ogg")).absoluteFilePath();
+        AudioMixer mixer(false);
+        mixer.registerChannel("river", riverPath, AudioMixer::NoiseKind::None);
+        QSignalSpy loadedSpy(&mixer, &AudioMixer::channelLoaded);
+
+        QElapsedTimer timer;
+        timer.start();
+        mixer.setChannelState("river", true, 0.7f);
+        mixer.setPlaying(true, 50);
+        const qint64 elapsedMs = timer.elapsed();
+
+        // Toggling must return immediately instead of blocking on Vorbis decoding.
+        QVERIFY2(elapsedMs < 25, qPrintable(QString("setChannelState blocked for %1 ms").arg(elapsedMs)));
+        QVERIFY(!mixer.isChannelLoaded("river"));
+
+        // Rendering while still decoding stays silent/finite and never crashes.
+        std::vector<float> buf(512 * 2, 0.0f);
+        QVERIFY(mixer.renderFrames(buf.data(), 512));
+
+        QTRY_COMPARE_WITH_TIMEOUT(loadedSpy.count(), 1, 5000);
+        QVERIFY(mixer.isChannelLoaded("river"));
+        QVERIFY(mixer.channelError("river").isEmpty());
+        QVERIFY(mixer.channelFrameCount("river") > 0);
     }
 
     void cliServerHandlesToggleAndStatus() {
