@@ -10,7 +10,8 @@ class Backend;
 // Runs headless CLI commands (--version, --help, --toggle, --play, --pause,
 // --stop, --status) without needing a display. Returns an exit code when the
 // command was handled, or std::nullopt when the GUI should launch.
-std::optional<int> handleCliArguments(int argc, char *argv[], const QString &socketOverride = {});
+std::optional<int> handleCliArguments(int argc, char *argv[], const QString &socketOverride = {},
+                                        bool *launchMini = nullptr);
 bool tryRaiseRunningInstance(const QString &socketOverride = {});
 
 QString defaultBackdropSocketName();

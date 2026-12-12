@@ -59,6 +59,7 @@ void printHelp() {
         "  --timer MIN     Start sleep timer for MIN minutes (0 cancels)\n"
         "  --volume VAL    Set master volume (0-100, or +5 / -5)\n"
         "  --raise         Show and focus the running window\n"
+        "  --mini          Toggle compact mini mode (or launch in mini mode)\n"
         "  --quit          Quit the running instance\n"
         "  --status        Print current playback status\n"
         "  --json          Format status output as JSON\n"
@@ -68,9 +69,10 @@ void printHelp() {
 
 } // namespace
 
-std::optional<int> handleCliArguments(int argc, char *argv[], const QString &socketOverride) {
+std::optional<int> handleCliArguments(int argc, char *argv[], const QString &socketOverride, bool *launchMini) {
     QString action;
     bool json = false;
+    bool miniFlag = false;
 
     for (int i = 1; i < argc; ++i) {
         const QString arg = QString::fromLocal8Bit(argv[i]);
@@ -112,6 +114,9 @@ std::optional<int> handleCliArguments(int argc, char *argv[], const QString &soc
             action = "volume:" + QString::fromLocal8Bit(argv[++i]);
         } else if (arg == "--raise") {
             action = "raise";
+        } else if (arg == "--mini") {
+            action = "mini";
+            miniFlag = true;
         } else if (arg == "--quit") {
             action = "quit";
         } else if (arg == "--status") {
@@ -127,6 +132,14 @@ std::optional<int> handleCliArguments(int argc, char *argv[], const QString &soc
         return std::nullopt;
 
     const QString sock = socketOverride.isEmpty() ? defaultBackdropSocketName() : socketOverride;
+    if (miniFlag && action == "mini" && launchMini != nullptr) {
+        QLocalSocket probe;
+        probe.connectToServer(sock);
+        if (!probe.waitForConnected(150)) {
+            *launchMini = true;
+            return std::nullopt;
+        }
+    }
     return sendCommand(sock, action.toUtf8(), json);
 }
 
@@ -206,7 +219,10 @@ void CliServer::handleConnection() {
                 }
             } else if (cmd == "raise")
                 emit raiseRequested();
-            else if (cmd == "quit")
+            else if (cmd == "mini") {
+                m_backend->toggleMiniMode();
+                emit raiseRequested();
+            } else if (cmd == "quit")
                 emit quitRequested();
 
             client->write(m_backend->statusJson() + '\n');

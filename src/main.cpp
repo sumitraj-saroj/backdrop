@@ -17,7 +17,8 @@
 #include "translator.h"
 
 int main(int argc, char *argv[]) {
-    if (const auto exitCode = handleCliArguments(argc, argv))
+    bool launchMini = false;
+    if (const auto exitCode = handleCliArguments(argc, argv, {}, &launchMini))
         return *exitCode;
 
     const bool isOffscreenLook = !qEnvironmentVariable("OMARCHY_LOOK_SCREENSHOT").isEmpty();
@@ -44,6 +45,8 @@ int main(int argc, char *argv[]) {
 
     Theme theme;
     Backend backend({}, {}, !isOffscreenLook);
+    if (launchMini)
+        backend.setMiniMode(true);
 
     CliServer cliServer(&backend);
     MprisController mpris(&backend);

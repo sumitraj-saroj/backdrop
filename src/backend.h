@@ -81,6 +81,12 @@ private:
 struct SoundPreset {
     QString name;
     QHash<QString, double> volumes; // active soundId -> volume
+    bool favorite = false;
+};
+
+struct RecentMix {
+    QString label;
+    QHash<QString, double> volumes;
 };
 
 class Backend : public QObject {
@@ -101,6 +107,9 @@ class Backend : public QObject {
     Q_PROPERTY(QString activeSummary READ activeSummary NOTIFY activeCountChanged)
     Q_PROPERTY(QVariantList presets READ presets NOTIFY presetsChanged)
     Q_PROPERTY(QString currentPreset READ currentPreset NOTIFY presetsChanged)
+    Q_PROPERTY(QVariantList recentMixes READ recentMixes NOTIFY recentMixesChanged)
+    Q_PROPERTY(bool reduceMotion READ reduceMotion NOTIFY reduceMotionChanged)
+    Q_PROPERTY(bool miniMode READ miniMode NOTIFY miniModeChanged)
 
 public:
     explicit Backend(const QString &stateFile = {}, const QString &soundsDir = {},
@@ -123,6 +132,9 @@ public:
     QString activeSummary() const;
     QVariantList presets() const;
     QString currentPreset() const { return m_currentPreset; }
+    QVariantList recentMixes() const;
+    bool reduceMotion() const { return m_reduceMotion; }
+    bool miniMode() const { return m_miniMode; }
     AudioMixer *mixer() { return &m_mixer; }
 
     Q_INVOKABLE void togglePlayback();
@@ -136,6 +148,9 @@ public:
     Q_INVOKABLE void setAutoplay(bool enabled);
     Q_INVOKABLE void setKeepPlayingOnClose(bool enabled);
     Q_INVOKABLE void setActiveOnly(bool enabled);
+    Q_INVOKABLE void setReduceMotion(bool enabled);
+    Q_INVOKABLE void setMiniMode(bool enabled);
+    Q_INVOKABLE void toggleMiniMode();
     Q_INVOKABLE void startSleepTimer(int minutes);
     Q_INVOKABLE void cancelSleepTimer();
     Q_INVOKABLE void setWindowSize(int width, int height);
@@ -143,6 +158,9 @@ public:
     Q_INVOKABLE bool applyPresetByIndex(int index);
     Q_INVOKABLE bool savePreset(const QString &name);
     Q_INVOKABLE void deletePreset(const QString &name);
+    Q_INVOKABLE void togglePresetFavorite(const QString &name);
+    Q_INVOKABLE bool applyRecentMix(int index);
+    Q_INVOKABLE void clearRecentMixes();
     Q_INVOKABLE void pickCustomSound();
     Q_INVOKABLE bool addCustomSound(const QString &sourcePath);
     Q_INVOKABLE void removeCustomSound(const QString &id);
@@ -167,10 +185,16 @@ signals:
     void statusErrorChanged();
     void windowSizeChanged();
     void presetsChanged();
+    void recentMixesChanged();
+    void reduceMotionChanged();
+    void miniModeChanged();
 
 private:
     void loadState();
     void seedDefaultPresets();
+    void sortPresets();
+    void applyMixVolumes(const QHash<QString, double> &volumes, int fadeMs);
+    void recordRecentMix(const QString &labelOverride = {});
     void scheduleSave();
     void syncMixerAll();
     void pauseWithFade(int fadeMs);
@@ -186,6 +210,8 @@ private:
     double m_masterVolume = 0.8;
     bool m_autoplay = false;
     bool m_keepPlayingOnClose = false;
+    bool m_reduceMotion = false;
+    bool m_miniMode = false;
     QString m_soloedSoundId;
     QSet<QString> m_preSoloActive;
     int m_sleepRemainingSeconds = 0;
@@ -193,6 +219,7 @@ private:
     int m_windowWidth = 1120;
     int m_windowHeight = 810;
     std::vector<SoundPreset> m_presets;
+    std::vector<RecentMix> m_recentMixes;
     QString m_currentPreset;
 
     QTimer m_saveTimer;
