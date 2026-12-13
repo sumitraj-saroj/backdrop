@@ -48,6 +48,12 @@ ApplicationWindow {
         }
     }
 
+    Timer {
+        id: wheelScrollPauseTimer
+        interval: 140
+        repeat: false
+    }
+
     // Single shared animation timer; runs only while actively playing, visible, and not scrolling.
     Timer {
         id: ambientTimer
@@ -55,7 +61,7 @@ ApplicationWindow {
         repeat: true
         running: !backend.miniMode && !backend.sleepMode && backend.playing && win.visible
             && !backend.reduceMotion && backend.activeCount > 0
-            && !soundGrid.moving && !wheelScrollAnim.running
+            && !soundGrid.moving && !wheelScrollAnim.running && !wheelScrollPauseTimer.running
         onTriggered: win.ambientPhase = (win.ambientPhase + 0.04) % 10000
     }
 
@@ -858,7 +864,12 @@ ApplicationWindow {
                 model: backend.sounds
                 currentIndex: 0
                 boundsBehavior: Flickable.StopAtBounds
-                ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                ScrollBar.vertical: ScrollBar {
+                    id: gridScrollBar
+                    policy: ScrollBar.AsNeeded
+                    onPressedChanged: if (pressed) wheelScrollAnim.stop()
+                }
+                onDraggingChanged: if (dragging) wheelScrollAnim.stop()
 
                 readonly property int columns: Math.max(2, Math.floor(width / 250))
                 cellWidth: Math.floor(width / columns)
@@ -874,26 +885,39 @@ ApplicationWindow {
                 }
 
                 WheelHandler {
-                    acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                    acceptedDevices: PointerDevice.AllDevices
+                    enabled: soundGrid.contentHeight > soundGrid.height
                     onWheel: function(event) {
-                        const maxY = Math.max(0, soundGrid.contentHeight - soundGrid.height)
-                        if (maxY <= 0) {
+                        const minY = soundGrid.originY
+                        const maxY = minY + Math.max(0, soundGrid.contentHeight - soundGrid.height)
+                        if (maxY <= minY) {
                             event.accepted = false
                             return
                         }
                         if (event.pixelDelta.y !== 0) {
                             wheelScrollAnim.stop()
-                            event.accepted = false
+                            wheelScrollPauseTimer.restart()
+                            soundGrid.contentY = Math.max(minY, Math.min(maxY, soundGrid.contentY - event.pixelDelta.y))
+                            soundGrid.wheelTargetY = soundGrid.contentY
+                            event.accepted = true
                             return
                         }
                         if (event.angleDelta.y !== 0) {
+                            wheelScrollPauseTimer.restart()
                             const base = wheelScrollAnim.running ? soundGrid.wheelTargetY : soundGrid.contentY
                             const step = (event.angleDelta.y / 120.0) * 110
-                            soundGrid.wheelTargetY = Math.max(0, Math.min(maxY, base - step))
-                            wheelScrollAnim.to = soundGrid.wheelTargetY
-                            wheelScrollAnim.restart()
+                            soundGrid.wheelTargetY = Math.max(minY, Math.min(maxY, base - step))
+                            if (backend.reduceMotion) {
+                                wheelScrollAnim.stop()
+                                soundGrid.contentY = soundGrid.wheelTargetY
+                            } else {
+                                wheelScrollAnim.to = soundGrid.wheelTargetY
+                                wheelScrollAnim.restart()
+                            }
                             event.accepted = true
+                            return
                         }
+                        event.accepted = false
                     }
                 }
 
@@ -913,7 +937,7 @@ ApplicationWindow {
 
                     property bool detailsOpen: false
                     readonly property bool selected: soundGrid.currentIndex === index
-                    readonly property bool hovered: !soundGrid.moving && !wheelScrollAnim.running
+                    readonly property bool hovered: !soundGrid.moving && !wheelScrollAnim.running && !wheelScrollPauseTimer.running
                         && (tileMouse.containsMouse || tileSlider.hovered || tileSlider.pressed || tuneMouse.containsMouse || panSlider.hovered || panSlider.pressed || distSlider.hovered || distSlider.pressed)
 
                     width: soundGrid.cellWidth

@@ -12,6 +12,7 @@
 #include <QQuickWindow>
 #include <QRegularExpression>
 #include <QTemporaryDir>
+#include <QWheelEvent>
 #include <QtTest>
 #include <cmath>
 #include <sndfile.h>
@@ -801,6 +802,66 @@ private slots:
         QVERIFY(!sleepOverlay->property("visible").toBool());
 
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
+        QCoreApplication::removeTranslator(&translator);
+    }
+
+    void gridScrollsWithMouseWheelAndTouchpad() {
+        QTemporaryDir dir;
+        const QString soundsDir = QFileInfo(QFINDTESTDATA("../sounds/rain.ogg")).absolutePath();
+        Translator translator(dir.path() + "/language");
+        QCoreApplication::installTranslator(&translator);
+        Theme theme(dir.path());
+        Backend backend(dir.filePath("state.json"), soundsDir, false);
+
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.load(QUrl("qrc:/Main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+
+        auto *soundGrid = item(window->contentItem(), "soundList");
+        QVERIFY(soundGrid);
+        QTRY_VERIFY(soundGrid->property("contentHeight").toReal() > soundGrid->height());
+        QCOMPARE(soundGrid->property("contentY").toReal(), 0.0);
+
+        const QPointF center = soundGrid->mapToScene(QPointF(soundGrid->width() * 0.5, soundGrid->height() * 0.5));
+        const QPointF globalCenter = window->mapToGlobal(center);
+
+        // Mouse wheel down (no pixelDelta).
+        QWheelEvent mouseDown(center, globalCenter, QPoint(0, 0), QPoint(0, -120),
+                              Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+        QCoreApplication::sendEvent(window, &mouseDown);
+        QTRY_VERIFY(soundGrid->property("contentY").toReal() >= 105.0);
+        const qreal afterMouseDown = soundGrid->property("contentY").toReal();
+
+        // Touchpad pixel-delta scroll down (ScrollBegin then ScrollUpdate).
+        QWheelEvent touchBegin(center, globalCenter, QPoint(0, 0), QPoint(0, 0),
+                               Qt::NoButton, Qt::NoModifier, Qt::ScrollBegin, false);
+        QCoreApplication::sendEvent(window, &touchBegin);
+        QWheelEvent touchDown(center, globalCenter, QPoint(0, -60), QPoint(0, -60),
+                              Qt::NoButton, Qt::NoModifier, Qt::ScrollUpdate, false);
+        QCoreApplication::sendEvent(window, &touchDown);
+        QTRY_VERIFY(soundGrid->property("contentY").toReal() > afterMouseDown + 50.0);
+        const qreal afterTouchDown = soundGrid->property("contentY").toReal();
+
+        // Touchpad pixel-delta scroll up.
+        QWheelEvent touchUp(center, globalCenter, QPoint(0, 40), QPoint(0, 40),
+                            Qt::NoButton, Qt::NoModifier, Qt::ScrollUpdate, false);
+        QCoreApplication::sendEvent(window, &touchUp);
+        QTRY_VERIFY(soundGrid->property("contentY").toReal() < afterTouchDown - 30.0);
+
+        // Mouse wheel up back toward top.
+        QWheelEvent mouseUp(center, globalCenter, QPoint(0, 0), QPoint(0, 240),
+                            Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+        QCoreApplication::sendEvent(window, &mouseUp);
+        QTRY_VERIFY(soundGrid->property("contentY").toReal() < 5.0);
+
         QCoreApplication::removeTranslator(&translator);
     }
 
