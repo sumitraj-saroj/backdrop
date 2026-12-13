@@ -48,12 +48,14 @@ ApplicationWindow {
         }
     }
 
-    // Single shared animation timer; runs only while actively playing and visible.
+    // Single shared animation timer; runs only while actively playing, visible, and not scrolling.
     Timer {
         id: ambientTimer
         interval: 33
         repeat: true
-        running: !backend.miniMode && backend.playing && win.visible && !backend.reduceMotion && backend.activeCount > 0
+        running: !backend.miniMode && !backend.sleepMode && backend.playing && win.visible
+            && !backend.reduceMotion && backend.activeCount > 0
+            && !soundGrid.moving && !wheelScrollAnim.running
         onTriggered: win.ambientPhase = (win.ambientPhase + 0.04) % 10000
     }
 
@@ -850,6 +852,9 @@ ApplicationWindow {
                 Layout.rightMargin: 18
                 Layout.topMargin: 2
                 clip: true
+                cacheBuffer: 2400
+                flickDeceleration: 2200
+                maximumFlickVelocity: 3500
                 model: backend.sounds
                 currentIndex: 0
                 boundsBehavior: Flickable.StopAtBounds
@@ -858,6 +863,39 @@ ApplicationWindow {
                 readonly property int columns: Math.max(2, Math.floor(width / 250))
                 cellWidth: Math.floor(width / columns)
                 cellHeight: 220
+                property real wheelTargetY: 0
+
+                NumberAnimation {
+                    id: wheelScrollAnim
+                    target: soundGrid
+                    property: "contentY"
+                    duration: backend.reduceMotion ? 0 : 150
+                    easing.type: Easing.OutCubic
+                }
+
+                WheelHandler {
+                    acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                    onWheel: function(event) {
+                        const maxY = Math.max(0, soundGrid.contentHeight - soundGrid.height)
+                        if (maxY <= 0) {
+                            event.accepted = false
+                            return
+                        }
+                        if (event.pixelDelta.y !== 0) {
+                            wheelScrollAnim.stop()
+                            event.accepted = false
+                            return
+                        }
+                        if (event.angleDelta.y !== 0) {
+                            const base = wheelScrollAnim.running ? soundGrid.wheelTargetY : soundGrid.contentY
+                            const step = (event.angleDelta.y / 120.0) * 110
+                            soundGrid.wheelTargetY = Math.max(0, Math.min(maxY, base - step))
+                            wheelScrollAnim.to = soundGrid.wheelTargetY
+                            wheelScrollAnim.restart()
+                            event.accepted = true
+                        }
+                    }
+                }
 
                 delegate: Item {
                     id: soundTile
@@ -875,7 +913,8 @@ ApplicationWindow {
 
                     property bool detailsOpen: false
                     readonly property bool selected: soundGrid.currentIndex === index
-                    readonly property bool hovered: tileMouse.containsMouse || tileSlider.hovered || tileSlider.pressed || tuneMouse.containsMouse || panSlider.hovered || panSlider.pressed || distSlider.hovered || distSlider.pressed
+                    readonly property bool hovered: !soundGrid.moving && !wheelScrollAnim.running
+                        && (tileMouse.containsMouse || tileSlider.hovered || tileSlider.pressed || tuneMouse.containsMouse || panSlider.hovered || panSlider.pressed || distSlider.hovered || distSlider.pressed)
 
                     width: soundGrid.cellWidth
                     height: soundGrid.cellHeight
@@ -1043,13 +1082,16 @@ ApplicationWindow {
 
                                 Behavior on color { ColorAnimation { duration: backend.reduceMotion ? 0 : 160 } }
 
-                                SoundTileAnimation {
+                                Loader {
                                     anchors.fill: parent
-                                    soundKey: soundTile.iconKey
-                                    volume: soundTile.volume
-                                    accentColor: theme.accent
-                                    phase: win.ambientPhase
-                                    active: soundTile.active && backend.playing && win.visible && !backend.reduceMotion && !backend.miniMode
+                                    active: soundTile.active && backend.playing && win.visible && !backend.reduceMotion && !backend.miniMode && !backend.sleepMode
+                                    sourceComponent: SoundTileAnimation {
+                                        soundKey: soundTile.iconKey
+                                        volume: soundTile.volume
+                                        accentColor: theme.accent
+                                        phase: win.ambientPhase
+                                        active: true
+                                    }
                                 }
 
                                 TintedIcon {
