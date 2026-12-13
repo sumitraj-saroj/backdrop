@@ -768,16 +768,44 @@ private slots:
         QVERIFY(!backend.playing());
         QCOMPARE(backend.activeCount(), 0);
 
-        // M toggles mini mode and back without warnings.
+        // M mutes/unmutes master, Shift+M toggles mini mode.
+        QVERIFY(!backend.muted());
+        QTest::keyClick(window, 'm');
+        QVERIFY(backend.muted());
+        QTest::keyClick(window, 'm');
+        QVERIFY(!backend.muted());
+
         auto *miniBar = item(window->contentItem(), "miniBar");
         QVERIFY(miniBar);
         QVERIFY(!miniBar->property("visible").toBool());
-        QTest::keyClick(window, 'm');
+        QTest::keyClick(window, 'm', Qt::ShiftModifier);
         QVERIFY(backend.miniMode());
         QVERIFY(miniBar->property("visible").toBool());
-        QTest::keyClick(window, 'm');
+        QTest::keyClick(window, 'm', Qt::ShiftModifier);
         QVERIFY(!backend.miniMode());
         QVERIFY(!miniBar->property("visible").toBool());
+
+        // '/' opens command palette; typing filters and Enter toggles Rain; '1' toggles layer 1 off.
+        auto *palette = window->findChild<QObject *>("commandPalette");
+        QVERIFY(palette);
+        QTest::keyClick(window, '/');
+        QTRY_VERIFY(palette->property("opened").toBool());
+        for (const char ch : std::string("rain"))
+            QTest::keyClick(window, ch);
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_VERIFY(!palette->property("visible").toBool());
+        QVERIFY(backend.activeCount() >= 1);
+        QTest::keyClick(window, '1');
+        QCOMPARE(backend.activeCount(), 0);
+
+        // Responsive sizing (380, 600, 900, 1400 px wide and 440 px short) with zero QML warnings.
+        auto *narrowTab = item(window->contentItem(), "narrowMixTab");
+        QVERIFY(narrowTab);
+        for (const QSize &sz : {QSize(380, 720), QSize(600, 440), QSize(900, 680), QSize(1400, 840)}) {
+            window->resize(sz);
+            QTest::qWait(40);
+            QCOMPARE(narrowTab->isVisible(), sz.width() < 760);
+        }
 
         // O opens focusPopup, B opens breathingPopup, N toggles sleepMode.
         auto *focusPopup = window->findChild<QObject *>("focusPopup");
@@ -803,6 +831,125 @@ private slots:
 
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);
+    }
+
+    void layerLaneSliderKeyboardWheelAndRtl() {
+        QTemporaryDir dir;
+        const QString soundsDir = QFileInfo(QFINDTESTDATA("../sounds/rain.ogg")).absolutePath();
+        Translator translator(dir.path() + "/language");
+        QCoreApplication::installTranslator(&translator);
+        Theme theme(dir.path());
+        Backend backend(dir.filePath("state.json"), soundsDir, false);
+        backend.toggleSound("rain");
+        backend.setSoundVolume("rain", 0.50);
+
+        QQmlApplicationEngine engine;
+        QStringList warnings;
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) {
+            for (const auto &error : errors)
+                warnings << error.toString();
+        });
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.load(QUrl("qrc:/Main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+
+        QQuickItem *lane = nullptr;
+        QTRY_VERIFY((lane = item(window->contentItem(), "layerLane_rain")) != nullptr);
+        lane->forceActiveFocus();
+        QTRY_VERIFY(lane->hasActiveFocus());
+
+        // Keyboard stepping: Right (+5%), Left (-5%), L (+5%), H (-5%), Home (0%), End (100%), Return (mute layer).
+        QTest::keyClick(window, Qt::Key_Right);
+        QCOMPARE(backend.activeLayers().first().toMap()["volume"].toDouble(), 0.55);
+        QTest::keyClick(window, Qt::Key_Left);
+        QCOMPARE(backend.activeLayers().first().toMap()["volume"].toDouble(), 0.50);
+        QTest::keyClick(window, Qt::Key_L);
+        QCOMPARE(backend.activeLayers().first().toMap()["volume"].toDouble(), 0.55);
+        QTest::keyClick(window, Qt::Key_H);
+        QCOMPARE(backend.activeLayers().first().toMap()["volume"].toDouble(), 0.50);
+        QTest::keyClick(window, Qt::Key_Home);
+        QCOMPARE(backend.activeLayers().first().toMap()["volume"].toDouble(), 0.0);
+        QTest::keyClick(window, Qt::Key_End);
+        QCOMPARE(backend.activeLayers().first().toMap()["volume"].toDouble(), 1.0);
+        QTest::keyClick(window, Qt::Key_Return);
+        QVERIFY(backend.activeLayers().first().toMap()["muted"].toBool());
+        QTest::keyClick(window, Qt::Key_Return);
+        QVERIFY(!backend.activeLayers().first().toMap()["muted"].toBool());
+
+        // Wheel fine-tune down on lane adjusts volume.
+        const QPointF lanePos = lane->mapToScene(QPointF(lane->width() * 0.4, lane->height() * 0.5));
+        QWheelEvent nudgeDown(lanePos, window->mapToGlobal(lanePos), QPoint(0, 0), QPoint(0, -120),
+                              Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+        QCoreApplication::sendEvent(window, &nudgeDown);
+        QTRY_VERIFY(backend.activeLayers().first().toMap()["volume"].toDouble() < 0.99);
+
+        // Horizontal click on fader jumps volume proportionally (~25%).
+        auto *fader = item(lane, "laneFader_rain");
+        QVERIFY(fader);
+        const QPoint clickPt = lane->mapToScene(QPointF(lane->width() * 0.25, lane->height() * 0.5)).toPoint();
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, clickPt);
+        const double clickedVol = backend.activeLayers().first().toMap()["volume"].toDouble();
+        QVERIFY2(clickedVol > 0.15 && clickedVol < 0.35, qPrintable(QString::number(clickedVol)));
+
+        // Switch to Arabic (RTL): verify fillTrack anchors to the right edge of LayerLane.
+        QVERIFY(write(dir.path() + "/language", "ar\n"));
+        QTRY_COMPARE(QGuiApplication::layoutDirection(), Qt::RightToLeft);
+        QTest::qWait(40);
+        QTRY_VERIFY((lane = item(window->contentItem(), "layerLane_rain")) != nullptr);
+        QCOMPARE(lane->property("rightToLeft").toBool(), true);
+        QQuickItem *fillTrack = item(lane, "laneFill_rain");
+        QVERIFY(fillTrack);
+        QVERIFY(fillTrack->width() > 0 && fillTrack->width() < lane->width());
+        QVERIFY(std::abs((fillTrack->x() + fillTrack->width()) - lane->width()) < 2.0);
+
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
+        QCoreApplication::removeTranslator(&translator);
+        QGuiApplication::setLayoutDirection(Qt::LeftToRight);
+    }
+
+    void backendRedesignCategoriesMuteAndState() {
+        QTemporaryDir dir;
+        const QString statePath = dir.filePath("state.json");
+        const QString soundsDir = QFileInfo(QFINDTESTDATA("../sounds/rain.ogg")).absolutePath();
+
+        // Old state without "muted" key loads cleanly with muted=false.
+        QVERIFY(write(statePath, R"({"version":1,"masterVolume":0.75})"));
+        {
+            Backend backend(statePath, soundsDir, false);
+            QVERIFY(!backend.muted());
+            QCOMPARE(backend.masterVolume(), 0.75);
+
+            // SoundCatalog exposes the 8 categories cleanly and presets expose layer lists.
+            QSet<QString> categories;
+            for (const QVariant &v : backend.soundCatalog())
+                categories.insert(v.toMap()["category"].toString());
+            for (const char *expected : {"weather", "water", "fire", "nature", "places", "machines", "noise"})
+                QVERIFY2(categories.contains(QString::fromLatin1(expected)), expected);
+            QVERIFY(!backend.presets().first().toMap()["layers"].toList().isEmpty());
+
+            // Master mute & layer mute state round-trip.
+            backend.toggleSound("rain");
+            backend.toggleSound("cafe");
+            backend.toggleSoundMute("rain");
+            QVERIFY(backend.activeLayers().first().toMap()["muted"].toBool());
+            backend.toggleMute();
+            QVERIFY(backend.muted());
+            backend.saveStateNow();
+        }
+        {
+            Backend reloaded(statePath, soundsDir, false);
+            QVERIFY(reloaded.muted());
+            QVERIFY(reloaded.activeLayers().first().toMap()["muted"].toBool());
+            reloaded.toggleActiveLayer(2);
+            QCOMPARE(reloaded.activeCount(), 1);
+        }
     }
 
     void gridScrollsWithMouseWheelAndTouchpad() {
