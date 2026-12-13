@@ -10,6 +10,10 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QStyleHints>
+#if QT_VERSION >= QT_VERSION_CHECK(6, 12, 0)
+#include <QAccessibilityHints>
+#endif
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -22,22 +26,22 @@
 
 SoundModel::SoundModel(QObject *parent) : QAbstractListModel(parent) {
     m_items = {
-        {"rain", "rain.ogg", "nature", AudioMixer::NoiseKind::None, false, false, 0.65, 0.0, 0.0, {}, false, {}, {}},
-        {"thunderstorm", "thunderstorm.ogg", "nature", AudioMixer::NoiseKind::None, false, false, 0.55, 0.0, 0.0, {}, false, {}, {}},
-        {"wind", "wind.ogg", "nature", AudioMixer::NoiseKind::None, false, false, 0.55, 0.0, 0.0, {}, false, {}, {}},
-        {"ocean", "ocean.ogg", "nature", AudioMixer::NoiseKind::None, false, false, 0.60, 0.0, 0.0, {}, false, {}, {}},
-        {"forest", "forest.ogg", "nature", AudioMixer::NoiseKind::None, false, false, 0.55, 0.0, 0.0, {}, false, {}, {}},
-        {"campfire", "campfire.ogg", "nature", AudioMixer::NoiseKind::None, false, false, 0.60, 0.0, 0.0, {}, false, {}, {}},
-        {"cafe", "cafe.ogg", "nature", AudioMixer::NoiseKind::None, false, false, 0.50, 0.0, 0.0, {}, false, {}, {}},
-        {"crickets", "crickets.ogg", "nature", AudioMixer::NoiseKind::None, false, false, 0.50, 0.0, 0.0, {}, false, {}, {}},
-        {"river", "river.ogg", "nature", AudioMixer::NoiseKind::None, false, false, 0.60, 0.0, 0.0, {}, false, {}, {}},
-        {"train", "train.ogg", "nature", AudioMixer::NoiseKind::None, false, false, 0.55, 0.0, 0.0, {}, false, {}, {}},
-        {"keyboard", "keyboard.ogg", "nature", AudioMixer::NoiseKind::None, false, false, 0.50, 0.0, 0.0, {}, false, {}, {}},
-        {"rain_window", "rain_window.ogg", "nature", AudioMixer::NoiseKind::None, false, false, 0.60, 0.0, 0.0, {}, false, {}, {}},
-        {"shore_waves", "shore_waves.ogg", "nature", AudioMixer::NoiseKind::None, false, false, 0.60, 0.0, 0.0, {}, false, {}, {}},
-        {"white_noise", {}, "noise", AudioMixer::NoiseKind::White, false, false, 0.45, 0.0, 0.0, {}, false, {}, {}},
-        {"pink_noise", {}, "noise", AudioMixer::NoiseKind::Pink, false, false, 0.50, 0.0, 0.0, {}, false, {}, {}},
-        {"brown_noise", {}, "noise", AudioMixer::NoiseKind::Brown, false, false, 0.55, 0.0, 0.0, {}, false, {}, {}},
+        {"rain", "rain.ogg", "nature", AudioMixer::NoiseKind::None, false, false, 0.65, 0.0, 0.0, {}, false, false, {}, {}},
+        {"thunderstorm", "thunderstorm.ogg", "nature", AudioMixer::NoiseKind::None, false, false, 0.55, 0.0, 0.0, {}, false, false, {}, {}},
+        {"wind", "wind.ogg", "nature", AudioMixer::NoiseKind::None, false, false, 0.55, 0.0, 0.0, {}, false, false, {}, {}},
+        {"ocean", "ocean.ogg", "nature", AudioMixer::NoiseKind::None, false, false, 0.60, 0.0, 0.0, {}, false, false, {}, {}},
+        {"forest", "forest.ogg", "nature", AudioMixer::NoiseKind::None, false, false, 0.55, 0.0, 0.0, {}, false, false, {}, {}},
+        {"campfire", "campfire.ogg", "nature", AudioMixer::NoiseKind::None, false, false, 0.60, 0.0, 0.0, {}, false, false, {}, {}},
+        {"cafe", "cafe.ogg", "nature", AudioMixer::NoiseKind::None, false, false, 0.50, 0.0, 0.0, {}, false, false, {}, {}},
+        {"crickets", "crickets.ogg", "nature", AudioMixer::NoiseKind::None, false, false, 0.50, 0.0, 0.0, {}, false, false, {}, {}},
+        {"river", "river.ogg", "nature", AudioMixer::NoiseKind::None, false, false, 0.60, 0.0, 0.0, {}, false, false, {}, {}},
+        {"train", "train.ogg", "nature", AudioMixer::NoiseKind::None, false, false, 0.55, 0.0, 0.0, {}, false, false, {}, {}},
+        {"keyboard", "keyboard.ogg", "nature", AudioMixer::NoiseKind::None, false, false, 0.50, 0.0, 0.0, {}, false, false, {}, {}},
+        {"rain_window", "rain_window.ogg", "nature", AudioMixer::NoiseKind::None, false, false, 0.60, 0.0, 0.0, {}, false, false, {}, {}},
+        {"shore_waves", "shore_waves.ogg", "nature", AudioMixer::NoiseKind::None, false, false, 0.60, 0.0, 0.0, {}, false, false, {}, {}},
+        {"white_noise", {}, "noise", AudioMixer::NoiseKind::White, false, false, 0.45, 0.0, 0.0, {}, false, false, {}, {}},
+        {"pink_noise", {}, "noise", AudioMixer::NoiseKind::Pink, false, false, 0.50, 0.0, 0.0, {}, false, false, {}, {}},
+        {"brown_noise", {}, "noise", AudioMixer::NoiseKind::Brown, false, false, 0.55, 0.0, 0.0, {}, false, false, {}, {}},
     };
 }
 
@@ -58,6 +62,10 @@ QVariant SoundModel::data(const QModelIndex &index, int role) const {
         return item.group;
     case GroupLabelRole:
         return translatedGroup(item.group);
+    case CategoryRole:
+        return categoryForId(item.id, item.custom);
+    case CategoryLabelRole:
+        return translatedCategory(categoryForId(item.id, item.custom));
     case ActiveRole:
         return item.active;
     case VolumeRole:
@@ -66,6 +74,8 @@ QVariant SoundModel::data(const QModelIndex &index, int role) const {
         return item.error;
     case CustomRole:
         return item.custom;
+    case MutedRole:
+        return item.muted;
     case IconKeyRole:
         return item.custom ? QStringLiteral("custom") : item.id;
     case LoadingRole:
@@ -85,10 +95,13 @@ QHash<int, QByteArray> SoundModel::roleNames() const {
         {NameRole, "name"},
         {GroupRole, "group"},
         {GroupLabelRole, "groupLabel"},
+        {CategoryRole, "category"},
+        {CategoryLabelRole, "categoryLabel"},
         {ActiveRole, "active"},
         {VolumeRole, "volume"},
         {ErrorRole, "error"},
         {CustomRole, "custom"},
+        {MutedRole, "muted"},
         {IconKeyRole, "iconKey"},
         {LoadingRole, "loading"},
         {PanRole, "pan"},
@@ -129,7 +142,8 @@ void SoundModel::notifyRow(int row, const QList<int> &roles) {
 void SoundModel::notifyAllNames() {
     if (m_items.empty())
         return;
-    emit dataChanged(index(0, 0), index(static_cast<int>(m_items.size()) - 1, 0), {NameRole, GroupLabelRole});
+    emit dataChanged(index(0, 0), index(static_cast<int>(m_items.size()) - 1, 0),
+                     {NameRole, GroupLabelRole, CategoryLabelRole});
 }
 
 QString SoundModel::translatedName(const QString &id) {
@@ -156,6 +170,30 @@ QString SoundModel::translatedGroup(const QString &group) {
     if (group == "nature") return tr("Nature");
     if (group == "noise") return tr("Noise");
     return group;
+}
+
+QString SoundModel::categoryForId(const QString &id, bool custom) {
+    if (custom) return QStringLiteral("yours");
+    if (id == "ocean" || id == "river" || id == "shore_waves") return QStringLiteral("water");
+    if (id == "rain" || id == "rain_window" || id == "thunderstorm" || id == "wind") return QStringLiteral("weather");
+    if (id == "campfire") return QStringLiteral("fire");
+    if (id == "forest" || id == "crickets") return QStringLiteral("nature");
+    if (id == "cafe") return QStringLiteral("places");
+    if (id == "train" || id == "keyboard") return QStringLiteral("machines");
+    if (id == "white_noise" || id == "pink_noise" || id == "brown_noise") return QStringLiteral("noise");
+    return QStringLiteral("yours");
+}
+
+QString SoundModel::translatedCategory(const QString &category) {
+    if (category == "water") return tr("Water");
+    if (category == "weather") return tr("Weather");
+    if (category == "fire") return tr("Fire & Warmth");
+    if (category == "nature") return tr("Nature");
+    if (category == "places") return tr("Places");
+    if (category == "machines") return tr("Machines");
+    if (category == "noise") return tr("Noise");
+    if (category == "yours") return tr("Yours");
+    return category;
 }
 
 SoundFilterModel::SoundFilterModel(QObject *parent) : QSortFilterProxyModel(parent) {
@@ -187,6 +225,19 @@ Backend::Backend(const QString &stateFile, const QString &soundsDir, bool enable
       m_soundsDir(resolveSoundsDirectory(soundsDir)),
       m_customSoundsDir(stateFile.isEmpty() ? defaultCustomSoundsDir() : QFileInfo(stateFile).absolutePath() + "/custom") {
     m_filterModel.setSourceModel(&m_model);
+    m_activeLayerModel.setSourceModel(&m_model);
+    m_activeLayerModel.setActiveOnly(true);
+    connect(&m_model, &QAbstractItemModel::dataChanged, this, &Backend::activeLayersChanged);
+    connect(&m_model, &QAbstractItemModel::rowsInserted, this, &Backend::activeLayersChanged);
+    connect(&m_model, &QAbstractItemModel::rowsRemoved, this, &Backend::activeLayersChanged);
+    connect(this, &Backend::activeCountChanged, this, &Backend::activeLayersChanged);
+    connect(this, &Backend::activeLayersChanged, this, &Backend::soundCatalogChanged);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 12, 0)
+    if (auto *hints = QGuiApplication::styleHints()) {
+        if (auto *acc = hints->accessibility())
+            connect(acc, &QAccessibilityHints::motionPreferenceChanged, this, &Backend::reduceMotionChanged);
+    }
+#endif
     for (const auto &item : m_model.items()) {
         const QString fullPath = item.fileName.isEmpty() ? QString() : QDir(m_soundsDir).filePath(item.fileName);
         m_mixer.registerChannel(item.id, fullPath, item.noise);
@@ -340,14 +391,79 @@ QString Backend::activeSummary() const {
     return names.join(", ");
 }
 
+QVariantList Backend::soundCatalog() const {
+    QVariantList list;
+    list.reserve(static_cast<qsizetype>(m_model.items().size()));
+    for (const auto &item : m_model.items()) {
+        const QString cat = SoundModel::categoryForId(item.id, item.custom);
+        list.append(QVariantMap{
+            {"soundId", item.id},
+            {"name", item.custom ? item.customName : SoundModel::translatedName(item.id)},
+            {"iconKey", item.custom ? QStringLiteral("custom") : item.id},
+            {"category", cat},
+            {"categoryLabel", SoundModel::translatedCategory(cat)},
+            {"active", item.active},
+            {"muted", item.muted},
+            {"volume", item.volume},
+            {"custom", item.custom},
+            {"loading", item.loading},
+        });
+    }
+    return list;
+}
+
+QVariantList Backend::activeLayers() const {
+    QVariantList list;
+    for (const auto &item : m_model.items()) {
+        if (!item.active)
+            continue;
+        const QString cat = SoundModel::categoryForId(item.id, item.custom);
+        list.append(QVariantMap{
+            {"soundId", item.id},
+            {"name", item.custom ? item.customName : SoundModel::translatedName(item.id)},
+            {"iconKey", item.custom ? QStringLiteral("custom") : item.id},
+            {"category", cat},
+            {"categoryLabel", SoundModel::translatedCategory(cat)},
+            {"volume", item.volume},
+            {"muted", item.muted},
+            {"pan", item.pan},
+            {"distance", item.distance},
+            {"loading", item.loading},
+            {"custom", item.custom},
+            {"error", item.error},
+        });
+    }
+    return list;
+}
+
+bool Backend::effectiveReduceMotion() const {
+    if (m_reduceMotion)
+        return true;
+#if QT_VERSION >= QT_VERSION_CHECK(6, 12, 0)
+    if (const auto *hints = QGuiApplication::styleHints()) {
+        if (const auto *acc = hints->accessibility())
+            return acc->motionPreference() == Qt::MotionPreference::ReducedMotion;
+    }
+#endif
+    return false;
+}
+
 QVariantList Backend::presets() const {
     QVariantList list;
     list.reserve(static_cast<qsizetype>(m_presets.size()));
     for (const auto &p : m_presets) {
+        QVariantList layers;
+        for (auto it = p.volumes.begin(); it != p.volumes.end(); ++it) {
+            layers.append(QVariantMap{
+                {"id", it.key()},
+                {"volume", it.value()},
+            });
+        }
         list.append(QVariantMap{
             {"name", p.name},
             {"soundCount", static_cast<int>(p.volumes.size())},
             {"favorite", p.favorite},
+            {"layers", layers},
         });
     }
     return list;
@@ -399,10 +515,11 @@ void Backend::applyMixVolumes(const QHash<QString, double> &volumes, int fadeMs)
         const auto it = volumes.constFind(item.id);
         const bool active = it != volumes.constEnd();
         item.active = active;
+        item.muted = false;
         if (active)
             item.volume = std::clamp(it.value(), 0.0, 1.0);
-        m_mixer.setChannelState(item.id, item.active, static_cast<float>(item.volume), fadeMs);
-        m_model.notifyRow(static_cast<int>(i), {SoundModel::ActiveRole, SoundModel::VolumeRole});
+        m_mixer.setChannelState(item.id, item.active && !item.muted, static_cast<float>(item.volume), fadeMs);
+        m_model.notifyRow(static_cast<int>(i), {SoundModel::ActiveRole, SoundModel::MutedRole, SoundModel::VolumeRole});
     }
 
     if (!m_soloedSoundId.isEmpty()) {
@@ -822,8 +939,9 @@ void Backend::stopAll() {
         auto &item = m_model.items()[i];
         if (item.active) {
             item.active = false;
+            item.muted = false;
             m_mixer.setChannelState(item.id, false, static_cast<float>(item.volume));
-            m_model.notifyRow(static_cast<int>(i), {SoundModel::ActiveRole});
+            m_model.notifyRow(static_cast<int>(i), {SoundModel::ActiveRole, SoundModel::MutedRole});
             anyChanged = true;
         }
     }
@@ -858,8 +976,10 @@ void Backend::toggleSound(const QString &id) {
         return;
     auto &item = m_model.items()[static_cast<size_t>(row)];
     item.active = !item.active;
-    m_mixer.setChannelState(item.id, item.active, static_cast<float>(item.volume));
-    m_model.notifyRow(row, {SoundModel::ActiveRole});
+    if (item.active)
+        item.muted = false;
+    m_mixer.setChannelState(item.id, item.active && !item.muted, static_cast<float>(item.volume));
+    m_model.notifyRow(row, {SoundModel::ActiveRole, SoundModel::MutedRole});
     if (!m_soloedSoundId.isEmpty()) {
         m_soloedSoundId.clear();
         m_preSoloActive.clear();
@@ -889,6 +1009,41 @@ void Backend::toggleSound(const QString &id) {
     syncLivingSoundTimers();
 }
 
+void Backend::toggleActiveLayer(int oneBasedIndex) {
+    if (oneBasedIndex < 1)
+        return;
+    int seen = 0;
+    for (const auto &item : m_model.items()) {
+        if (!item.active)
+            continue;
+        ++seen;
+        if (seen == oneBasedIndex) {
+            toggleSound(item.id);
+            return;
+        }
+    }
+}
+
+void Backend::toggleSoundMute(const QString &id) {
+    const int row = m_model.indexOf(id);
+    if (row < 0)
+        return;
+    setSoundMuted(id, !m_model.items()[static_cast<size_t>(row)].muted);
+}
+
+void Backend::setSoundMuted(const QString &id, bool muted) {
+    const int row = m_model.indexOf(id);
+    if (row < 0)
+        return;
+    auto &item = m_model.items()[static_cast<size_t>(row)];
+    if (item.muted == muted)
+        return;
+    item.muted = muted;
+    m_mixer.setChannelState(item.id, item.active && !item.muted, static_cast<float>(item.volume));
+    m_model.notifyRow(row, {SoundModel::MutedRole});
+    scheduleSave();
+}
+
 void Backend::soloSound(const QString &id) {
     const int row = m_model.indexOf(id);
     if (row < 0)
@@ -902,7 +1057,7 @@ void Backend::soloSound(const QString &id) {
             const bool shouldBeActive = m_preSoloActive.contains(item.id);
             if (item.active != shouldBeActive) {
                 item.active = shouldBeActive;
-                m_mixer.setChannelState(item.id, item.active, static_cast<float>(item.volume));
+                m_mixer.setChannelState(item.id, item.active && !item.muted, static_cast<float>(item.volume));
                 m_model.notifyRow(static_cast<int>(i), {SoundModel::ActiveRole});
             }
         }
@@ -943,9 +1098,14 @@ void Backend::soloSound(const QString &id) {
         const bool shouldBeActive = (item.id == id);
         if (item.active != shouldBeActive) {
             item.active = shouldBeActive;
-            m_mixer.setChannelState(item.id, item.active, static_cast<float>(item.volume));
+            m_mixer.setChannelState(item.id, item.active && !item.muted, static_cast<float>(item.volume));
             m_model.notifyRow(static_cast<int>(i), {SoundModel::ActiveRole});
         }
+    }
+    if (m_model.items()[static_cast<size_t>(row)].muted) {
+        m_model.items()[static_cast<size_t>(row)].muted = false;
+        m_mixer.setChannelState(id, true, static_cast<float>(m_model.items()[static_cast<size_t>(row)].volume));
+        m_model.notifyRow(row, {SoundModel::MutedRole});
     }
     emit soloChanged();
     emit activeCountChanged();
@@ -976,7 +1136,7 @@ void Backend::setSoundVolume(const QString &id, double volume) {
     if (qFuzzyCompare(item.volume, clamped))
         return;
     item.volume = clamped;
-    m_mixer.setChannelState(item.id, item.active, static_cast<float>(item.volume));
+    m_mixer.setChannelState(item.id, item.active && !item.muted, static_cast<float>(item.volume));
     m_model.notifyRow(row, {SoundModel::VolumeRole});
     scheduleSave();
 }
@@ -1011,12 +1171,31 @@ void Backend::setSoundDistance(const QString &id, double distance) {
 
 void Backend::setMasterVolume(double volume) {
     const double clamped = std::clamp(volume, 0.0, 1.0);
-    if (qFuzzyCompare(m_masterVolume, clamped))
+    const bool changed = !qFuzzyCompare(m_masterVolume, clamped);
+    if (!changed && !m_muted)
         return;
     m_masterVolume = clamped;
-    m_mixer.setMasterVolume(static_cast<float>(m_masterVolume));
-    emit masterVolumeChanged();
+    if (m_muted && clamped > 0.001) {
+        m_muted = false;
+        emit mutedChanged();
+    }
+    m_mixer.setMasterVolume(m_muted ? 0.0f : static_cast<float>(m_masterVolume));
+    if (changed)
+        emit masterVolumeChanged();
     scheduleSave();
+}
+
+void Backend::setMuted(bool muted) {
+    if (m_muted == muted)
+        return;
+    m_muted = muted;
+    m_mixer.setMasterVolume(m_muted ? 0.0f : static_cast<float>(m_masterVolume));
+    emit mutedChanged();
+    scheduleSave();
+}
+
+void Backend::toggleMute() {
+    setMuted(!m_muted);
 }
 
 void Backend::setWarmth(double warmth) {
@@ -1088,7 +1267,7 @@ void Backend::setDriftMode(bool enabled) {
     m_driftMode = enabled;
     if (!m_driftMode) {
         for (const auto &item : m_model.items()) {
-            if (item.active)
+            if (item.active && !item.muted)
                 m_mixer.setChannelState(item.id, true, static_cast<float>(item.volume), 1000);
         }
     }
@@ -1245,7 +1424,7 @@ void Backend::applyDriftStep() {
         return;
     auto *rng = QRandomGenerator::global();
     for (const auto &item : m_model.items()) {
-        if (!item.active)
+        if (!item.active || item.muted)
             continue;
         const double factor = 0.90 + 0.20 * rng->generateDouble();
         const double target = std::clamp(item.volume * factor, 0.0, 1.0);
@@ -1542,7 +1721,7 @@ void Backend::setFocusNotifyEnabled(bool enabled) {
 }
 
 void Backend::setWindowSize(int width, int height) {
-    if (m_miniMode || width < 320 || height < 400)
+    if (m_miniMode || width < 360 || height < 380)
         return;
     if (m_windowWidth == width && m_windowHeight == height)
         return;
@@ -1555,6 +1734,8 @@ void Backend::setWindowSize(int width, int height) {
 void Backend::retranslate() {
     m_model.notifyAllNames();
     emit activeCountChanged();
+    emit activeLayersChanged();
+    emit presetsChanged();
     emit recentMixesChanged();
 }
 
@@ -1574,6 +1755,7 @@ QByteArray Backend::statusJson() const {
     const QJsonObject root{
         {"playing", m_playing},
         {"masterVolume", m_masterVolume},
+        {"muted", m_muted},
         {"warmth", m_warmth},
         {"duckingEnabled", m_duckingEnabled},
         {"duckingActive", m_duckMonitor.isDucking()},
@@ -1649,6 +1831,8 @@ void Backend::loadState() {
     const QJsonObject root = doc.object();
     if (root.contains("masterVolume") && root["masterVolume"].isDouble())
         m_masterVolume = std::clamp(root["masterVolume"].toDouble(), 0.0, 1.0);
+    if (root.contains("muted") && root["muted"].isBool())
+        m_muted = root["muted"].toBool();
     if (root.contains("warmth") && root["warmth"].isDouble())
         m_warmth = std::clamp(root["warmth"].toDouble(), 0.0, 1.0);
     if (root.contains("duckingEnabled") && root["duckingEnabled"].isBool())
@@ -1737,6 +1921,8 @@ void Backend::loadState() {
             const QJsonObject obj = soundsObj[item.id].toObject();
             if (obj.contains("active") && obj["active"].isBool())
                 item.active = obj["active"].toBool();
+            if (obj.contains("muted") && obj["muted"].isBool())
+                item.muted = obj["muted"].toBool();
             if (obj.contains("volume") && obj["volume"].isDouble())
                 item.volume = std::clamp(obj["volume"].toDouble(), 0.0, 1.0);
             if (obj.contains("pan") && obj["pan"].isDouble())
@@ -1823,6 +2009,7 @@ void Backend::saveStateNow() {
     for (const auto &item : m_model.items()) {
         soundsObj[item.id] = QJsonObject{
             {"active", item.active},
+            {"muted", item.muted},
             {"volume", item.volume},
             {"pan", item.pan},
             {"distance", item.distance},
@@ -1882,6 +2069,7 @@ void Backend::saveStateNow() {
     const QJsonObject root{
         {"version", 1},
         {"masterVolume", m_masterVolume},
+        {"muted", m_muted},
         {"warmth", m_warmth},
         {"duckingEnabled", m_duckingEnabled},
         {"pauseOnLock", m_pauseOnLock},
@@ -1925,10 +2113,10 @@ void Backend::saveStateNow() {
 }
 
 void Backend::syncMixerAll() {
-    m_mixer.setMasterVolume(static_cast<float>(m_masterVolume));
+    m_mixer.setMasterVolume(m_muted ? 0.0f : static_cast<float>(m_masterVolume));
     m_mixer.setWarmth(static_cast<float>(m_warmth));
     for (const auto &item : m_model.items()) {
-        m_mixer.setChannelState(item.id, item.active, static_cast<float>(item.volume));
+        m_mixer.setChannelState(item.id, item.active && !item.muted, static_cast<float>(item.volume));
         m_mixer.setChannelTone(item.id, static_cast<float>(item.pan), static_cast<float>(item.distance));
     }
 }

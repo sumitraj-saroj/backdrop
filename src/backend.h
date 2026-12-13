@@ -25,6 +25,7 @@ struct SoundItem {
     double distance = 0.0;
     QString error;
     bool custom = false;
+    bool muted = false;
     QString customName;
     QString customPath;
 };
@@ -38,10 +39,13 @@ public:
         NameRole,
         GroupRole,
         GroupLabelRole,
+        CategoryRole,
+        CategoryLabelRole,
         ActiveRole,
         VolumeRole,
         ErrorRole,
         CustomRole,
+        MutedRole,
         IconKeyRole,
         LoadingRole,
         PanRole,
@@ -64,6 +68,8 @@ public:
 
     static QString translatedName(const QString &id);
     static QString translatedGroup(const QString &group);
+    static QString categoryForId(const QString &id, bool custom);
+    static QString translatedCategory(const QString &category);
 
 private:
     std::vector<SoundItem> m_items;
@@ -104,8 +110,12 @@ class Backend : public QObject {
     Q_OBJECT
     friend class BackdropTests;
     Q_PROPERTY(QAbstractItemModel *sounds READ sounds CONSTANT)
+    Q_PROPERTY(QAbstractItemModel *activeLayerModel READ activeLayerModel CONSTANT)
+    Q_PROPERTY(QVariantList soundCatalog READ soundCatalog NOTIFY soundCatalogChanged)
+    Q_PROPERTY(QVariantList activeLayers READ activeLayers NOTIFY activeLayersChanged)
     Q_PROPERTY(bool playing READ playing NOTIFY playingChanged)
     Q_PROPERTY(double masterVolume READ masterVolume NOTIFY masterVolumeChanged)
+    Q_PROPERTY(bool muted READ muted NOTIFY mutedChanged)
     Q_PROPERTY(bool autoplay READ autoplay NOTIFY autoplayChanged)
     Q_PROPERTY(bool keepPlayingOnClose READ keepPlayingOnClose NOTIFY keepPlayingOnCloseChanged)
     Q_PROPERTY(bool activeOnly READ activeOnly NOTIFY activeOnlyChanged)
@@ -121,6 +131,7 @@ class Backend : public QObject {
     Q_PROPERTY(QString currentPreset READ currentPreset NOTIFY presetsChanged)
     Q_PROPERTY(QVariantList recentMixes READ recentMixes NOTIFY recentMixesChanged)
     Q_PROPERTY(bool reduceMotion READ reduceMotion NOTIFY reduceMotionChanged)
+    Q_PROPERTY(bool effectiveReduceMotion READ effectiveReduceMotion NOTIFY reduceMotionChanged)
     Q_PROPERTY(bool miniMode READ miniMode NOTIFY miniModeChanged)
     Q_PROPERTY(bool driftMode READ driftMode NOTIFY driftModeChanged)
     Q_PROPERTY(bool oneShotsEnabled READ oneShotsEnabled NOTIFY oneShotsChanged)
@@ -156,8 +167,12 @@ public:
     ~Backend() override;
 
     QAbstractItemModel *sounds() { return &m_filterModel; }
+    QAbstractItemModel *activeLayerModel() { return &m_activeLayerModel; }
+    QVariantList soundCatalog() const;
+    QVariantList activeLayers() const;
     bool playing() const { return m_playing; }
     double masterVolume() const { return m_masterVolume; }
+    bool muted() const { return m_muted; }
     bool autoplay() const { return m_autoplay; }
     bool keepPlayingOnClose() const { return m_keepPlayingOnClose; }
     bool activeOnly() const { return m_filterModel.activeOnly(); }
@@ -173,6 +188,7 @@ public:
     QString currentPreset() const { return m_currentPreset; }
     QVariantList recentMixes() const;
     bool reduceMotion() const { return m_reduceMotion; }
+    bool effectiveReduceMotion() const;
     bool miniMode() const { return m_miniMode; }
     bool driftMode() const { return m_driftMode; }
     bool oneShotsEnabled() const { return m_oneShotsEnabled; }
@@ -210,11 +226,16 @@ public:
     Q_INVOKABLE void pause();
     Q_INVOKABLE void stopAll();
     Q_INVOKABLE void toggleSound(const QString &id);
+    Q_INVOKABLE void toggleActiveLayer(int oneBasedIndex);
+    Q_INVOKABLE void toggleSoundMute(const QString &id);
+    Q_INVOKABLE void setSoundMuted(const QString &id, bool muted);
     Q_INVOKABLE void soloSound(const QString &id);
     Q_INVOKABLE void setSoundVolume(const QString &id, double volume);
     Q_INVOKABLE void setSoundPan(const QString &id, double pan);
     Q_INVOKABLE void setSoundDistance(const QString &id, double distance);
     Q_INVOKABLE void setMasterVolume(double volume);
+    Q_INVOKABLE void setMuted(bool muted);
+    Q_INVOKABLE void toggleMute();
     Q_INVOKABLE void setWarmth(double warmth);
     Q_INVOKABLE void setDuckingEnabled(bool enabled);
     Q_INVOKABLE void setAutoplay(bool enabled);
@@ -277,8 +298,11 @@ public:
     static QString resolveSoundsDirectory(const QString &overrideDir = {});
 
 signals:
+    void soundCatalogChanged();
+    void activeLayersChanged();
     void playingChanged();
     void masterVolumeChanged();
+    void mutedChanged();
     void autoplayChanged();
     void keepPlayingOnCloseChanged();
     void activeOnlyChanged();
@@ -324,6 +348,7 @@ private:
 
     SoundModel m_model;
     SoundFilterModel m_filterModel;
+    SoundFilterModel m_activeLayerModel;
     AudioMixer m_mixer;
     MprisDuckMonitor m_duckMonitor;
     SessionLockMonitor m_lockMonitor;
@@ -333,6 +358,7 @@ private:
     QString m_customSoundsDir;
     bool m_playing = false;
     double m_masterVolume = 0.8;
+    bool m_muted = false;
     double m_warmth = 0.0;
     bool m_duckingEnabled = false;
     bool m_autoplay = false;
