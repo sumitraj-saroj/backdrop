@@ -5,8 +5,8 @@ import QtQuick.Layouts
 
 ApplicationWindow {
     id: win
-    width: backend.miniMode ? 500 : backend.windowWidth
-    height: backend.miniMode ? 66 : backend.windowHeight
+    width: backend.miniMode ? 540 : backend.windowWidth
+    height: backend.miniMode ? 72 : backend.windowHeight
     minimumWidth: backend.miniMode ? 360 : 380
     minimumHeight: backend.miniMode ? 60 : 380
     visible: true
@@ -57,9 +57,9 @@ ApplicationWindow {
     function syncWindowMode() {
         if (backend.miniMode) {
             win.minimumWidth = 360
-            win.minimumHeight = 60
-            win.width = Math.max(460, Math.min(win.width, 620))
-            win.height = 66
+            win.minimumHeight = 64
+            win.width = Math.max(480, Math.min(win.width, 640))
+            win.height = 72
         } else {
             win.minimumWidth = 380
             win.minimumHeight = 380
@@ -283,8 +283,8 @@ ApplicationWindow {
         property bool btnEnabled: true
         signal clicked()
 
-        implicitWidth: Math.max(66, pillLbl.implicitWidth + 24)
-        implicitHeight: 32
+        implicitWidth: Math.max(72, pillLbl.implicitWidth + 28)
+        implicitHeight: 36
         radius: win.corner(8)
         opacity: btnEnabled ? (pillBtnMouse.pressed ? 0.82 : 1.0) : 0.42
         color: primary ? theme.accent
@@ -297,7 +297,7 @@ ApplicationWindow {
             id: pillLbl
             anchors.centerIn: parent
             text: pillBtn.text
-            font.pixelSize: 12
+            font.pixelSize: 14
             font.weight: Font.Medium
             color: pillBtn.primary ? theme.accentForeground
                 : (pillBtn.danger ? theme.colors.red : theme.foreground)
@@ -321,8 +321,8 @@ ApplicationWindow {
         signal decrement()
         signal increment()
 
-        implicitWidth: 112
-        implicitHeight: 32
+        implicitWidth: 118
+        implicitHeight: 34
         radius: win.corner(8)
         color: win.panelInset
         border.width: 1
@@ -336,11 +336,11 @@ ApplicationWindow {
             spacing: 2
 
             Rectangle {
-                Layout.preferredWidth: 26
-                Layout.preferredHeight: 26
+                Layout.preferredWidth: 28
+                Layout.preferredHeight: 28
                 radius: win.corner(5)
                 color: stepper.stepperEnabled && decMouse.containsMouse ? win.panelHover : "transparent"
-                Label { anchors.centerIn: parent; text: "−"; font.pixelSize: 14; color: theme.foreground }
+                Label { anchors.centerIn: parent; text: "−"; font.pixelSize: 15; color: theme.foreground }
                 MouseArea {
                     id: decMouse
                     anchors.fill: parent
@@ -355,18 +355,18 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter
                 text: stepper.valueText
-                font.pixelSize: 12
+                font.pixelSize: 14
                 font.weight: Font.Medium
                 font.features: ({ "tnum": 1 })
                 color: stepper.accentValue ? theme.accent : theme.foreground
             }
 
             Rectangle {
-                Layout.preferredWidth: 26
-                Layout.preferredHeight: 26
+                Layout.preferredWidth: 28
+                Layout.preferredHeight: 28
                 radius: win.corner(5)
                 color: stepper.stepperEnabled && incMouse.containsMouse ? win.panelHover : "transparent"
-                Label { anchors.centerIn: parent; text: "+"; font.pixelSize: 14; color: theme.foreground }
+                Label { anchors.centerIn: parent; text: "+"; font.pixelSize: 15; color: theme.foreground }
                 MouseArea {
                     id: incMouse
                     anchors.fill: parent
@@ -381,8 +381,8 @@ ApplicationWindow {
 
     component BackdropComboBox: ComboBox {
         id: combo
-        implicitHeight: 32
-        font.pixelSize: 12
+        implicitHeight: 36
+        font.pixelSize: 13
         focusPolicy: Qt.NoFocus
 
         background: Rectangle {
@@ -396,7 +396,7 @@ ApplicationWindow {
             leftPadding: 10
             rightPadding: 24
             text: combo.displayText
-            font.pixelSize: 12
+            font.pixelSize: 13
             color: theme.foreground
             verticalAlignment: Text.AlignVCenter
             elide: Text.ElideRight
@@ -406,7 +406,7 @@ ApplicationWindow {
             x: win.rightToLeft ? 10 : combo.width - width - 10
             y: (combo.height - height) / 2
             text: "▾"
-            font.pixelSize: 11
+            font.pixelSize: 12
             color: win.mutedText
         }
 
@@ -415,7 +415,7 @@ ApplicationWindow {
             required property var modelData
             required property int index
             width: ListView.view ? ListView.view.width : combo.width
-            height: 30
+            height: 34
             highlighted: combo.highlightedIndex === index
 
             background: Rectangle {
@@ -426,7 +426,7 @@ ApplicationWindow {
 
             contentItem: Label {
                 text: comboDelegate.modelData
-                font.pixelSize: 12
+                font.pixelSize: 13
                 font.weight: combo.currentIndex === comboDelegate.index ? Font.Medium : Font.Normal
                 color: combo.currentIndex === comboDelegate.index ? theme.accent : theme.foreground
                 verticalAlignment: Text.AlignVCenter
@@ -489,7 +489,7 @@ ApplicationWindow {
             // 2. Quiet Header (app name, clickable mix name, command palette hint, overflow menu).
             Item {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 46
+                Layout.preferredHeight: 52
 
                 RowLayout {
                     anchors.fill: parent
@@ -498,18 +498,18 @@ ApplicationWindow {
                     spacing: 10
 
                     RowLayout {
-                        spacing: 7
+                        spacing: 8
 
                         Rectangle {
-                            width: 7
-                            height: 7
-                            radius: 3.5
+                            width: 8
+                            height: 8
+                            radius: 4
                             color: backend.playing && backend.activeCount > 0 ? theme.accent : win.subtleText
                         }
 
                         Label {
                             text: "Backdrop"
-                            font.pixelSize: 13
+                            font.pixelSize: 16
                             font.weight: Font.DemiBold
                             color: theme.foreground
                         }
@@ -517,15 +517,15 @@ ApplicationWindow {
 
                     Label {
                         text: "/"
-                        font.pixelSize: 13
+                        font.pixelSize: 15
                         color: win.subtleText
                     }
 
                     // Clickable mix name (click to save/rename mix).
                     Rectangle {
                         objectName: "mixNameButton"
-                        Layout.preferredHeight: 26
-                        Layout.preferredWidth: Math.min(200, mixHdrLbl.implicitWidth + 16)
+                        Layout.preferredHeight: 30
+                        Layout.preferredWidth: Math.min(win.narrowMode ? 160 : 240, mixHdrLbl.implicitWidth + 24)
                         radius: win.corner(6)
                         color: mixHdrHover.containsMouse ? win.panelHover : win.panelInset
                         border.width: 1
@@ -537,12 +537,12 @@ ApplicationWindow {
                         Label {
                             id: mixHdrLbl
                             anchors.fill: parent
-                            anchors.leftMargin: 8
-                            anchors.rightMargin: 8
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 10
                             verticalAlignment: Text.AlignVCenter
                             elide: Text.ElideRight
                             text: backend.currentPreset.length > 0 ? backend.currentPreset : qsTr("Custom mix")
-                            font.pixelSize: 12
+                            font.pixelSize: 14
                             font.weight: Font.Medium
                             color: theme.foreground
                         }
@@ -561,8 +561,8 @@ ApplicationWindow {
                     // Subtle Command Palette button (opens fuzzy search for everything).
                     Rectangle {
                         objectName: "commandButton"
-                        Layout.preferredHeight: 26
-                        Layout.preferredWidth: cmdBtnRow.implicitWidth + 14
+                        Layout.preferredHeight: 30
+                        Layout.preferredWidth: cmdBtnRow.implicitWidth + 16
                         radius: win.corner(6)
                         color: cmdHover.containsMouse ? win.panelHover : win.panelInset
                         border.width: 1
@@ -579,13 +579,13 @@ ApplicationWindow {
                             Label {
                                 visible: !win.narrowMode
                                 text: qsTr("Command")
-                                font.pixelSize: 11
+                                font.pixelSize: 13
                                 color: win.mutedText
                             }
 
                             Label {
                                 text: win.narrowMode ? "/" : "Ctrl+K"
-                                font.pixelSize: 10
+                                font.pixelSize: 12
                                 font.features: ({ "tnum": 1 })
                                 color: win.subtleText
                             }
@@ -604,8 +604,8 @@ ApplicationWindow {
                     Rectangle {
                         id: menuButton
                         objectName: "menuButton"
-                        Layout.preferredWidth: 28
-                        Layout.preferredHeight: 26
+                        Layout.preferredWidth: 32
+                        Layout.preferredHeight: 30
                         radius: win.corner(6)
                         color: menuHover.containsMouse || menuPopup.opened ? win.panelHover : win.panelInset
                         border.width: 1
@@ -617,7 +617,7 @@ ApplicationWindow {
                         Label {
                             anchors.centerIn: parent
                             text: "···"
-                            font.pixelSize: 14
+                            font.pixelSize: 16
                             color: theme.foreground
                         }
 
@@ -668,7 +668,7 @@ ApplicationWindow {
             Rectangle {
                 visible: win.narrowMode
                 Layout.fillWidth: true
-                Layout.preferredHeight: 36
+                Layout.preferredHeight: 40
                 Layout.leftMargin: 14
                 Layout.rightMargin: 14
                 Layout.topMargin: 10
@@ -692,7 +692,7 @@ ApplicationWindow {
                         Label {
                             anchors.centerIn: parent
                             text: qsTr("Mix (%1)").arg(backend.activeCount)
-                            font.pixelSize: 12
+                            font.pixelSize: 14
                             font.weight: !win.narrowShowLibrary ? Font.Medium : Font.Normal
                             color: !win.narrowShowLibrary ? theme.accent : win.mutedText
                         }
@@ -714,7 +714,7 @@ ApplicationWindow {
                         Label {
                             anchors.centerIn: parent
                             text: qsTr("Library (%1)").arg(backend.soundCatalog.length)
-                            font.pixelSize: 12
+                            font.pixelSize: 14
                             font.weight: win.narrowShowLibrary ? Font.Medium : Font.Normal
                             color: win.narrowShowLibrary ? theme.accent : win.mutedText
                         }
@@ -741,7 +741,7 @@ ApplicationWindow {
                 Rectangle {
                     id: libraryPane
                     visible: !win.narrowMode || win.narrowShowLibrary
-                    Layout.preferredWidth: win.narrowMode ? -1 : 276
+                    Layout.preferredWidth: win.narrowMode ? -1 : 304
                     Layout.fillWidth: win.narrowMode
                     Layout.fillHeight: true
                     radius: win.r
@@ -760,8 +760,8 @@ ApplicationWindow {
 
                             Label {
                                 text: qsTr("LIBRARY")
-                                font.pixelSize: 10
-                                font.letterSpacing: 1.1
+                                font.pixelSize: 12
+                                font.letterSpacing: 1.0
                                 font.weight: Font.DemiBold
                                 color: win.mutedText
                             }
@@ -770,7 +770,7 @@ ApplicationWindow {
 
                             Label {
                                 text: qsTr("%Ln sounds", "", backend.soundCatalog.length)
-                                font.pixelSize: 10
+                                font.pixelSize: 12
                                 font.features: ({ "tnum": 1 })
                                 color: win.subtleText
                             }
@@ -779,7 +779,7 @@ ApplicationWindow {
                         // Filter input
                         Rectangle {
                             Layout.fillWidth: true
-                            Layout.preferredHeight: 32
+                            Layout.preferredHeight: 38
                             radius: win.corner(7)
                             color: win.panelInset
                             border.width: 1
@@ -798,7 +798,7 @@ ApplicationWindow {
                                     color: theme.foreground
                                     selectionColor: theme.accent
                                     selectedTextColor: theme.accentForeground
-                                    font.pixelSize: 12
+                                    font.pixelSize: 14
                                     verticalAlignment: TextInput.AlignVCenter
                                     Accessible.name: qsTr("Filter sounds")
                                     onTextChanged: win.librarySearch = text
@@ -807,7 +807,7 @@ ApplicationWindow {
                                         anchors.fill: parent
                                         verticalAlignment: Text.AlignVCenter
                                         text: qsTr("Filter sounds…")
-                                        font.pixelSize: 12
+                                        font.pixelSize: 14
                                         color: win.subtleText
                                         visible: librarySearchField.text.length === 0
                                     }
@@ -815,12 +815,12 @@ ApplicationWindow {
 
                                 ToolButton {
                                     visible: librarySearchField.text.length > 0
-                                    Layout.preferredWidth: 20
-                                    Layout.preferredHeight: 20
+                                    Layout.preferredWidth: 22
+                                    Layout.preferredHeight: 22
                                     padding: 0
                                     focusPolicy: Qt.NoFocus
                                     text: "×"
-                                    font.pixelSize: 13
+                                    font.pixelSize: 15
                                     onClicked: {
                                         librarySearchField.text = ""
                                         win.librarySearch = ""
@@ -829,13 +829,13 @@ ApplicationWindow {
 
                                 Rectangle {
                                     visible: librarySearchField.text.length === 0
-                                    width: 18
-                                    height: 18
+                                    width: 20
+                                    height: 20
                                     radius: win.corner(4)
                                     color: "transparent"
                                     border.width: 1
                                     border.color: win.borderHairline
-                                    Label { anchors.centerIn: parent; text: "/"; font.pixelSize: 10; color: win.subtleText }
+                                    Label { anchors.centerIn: parent; text: "/"; font.pixelSize: 12; color: win.subtleText }
                                 }
                             }
                         }
@@ -919,7 +919,7 @@ ApplicationWindow {
 
                                             Rectangle {
                                                 Layout.fillWidth: true
-                                                Layout.preferredHeight: 24
+                                                Layout.preferredHeight: 28
                                                 radius: win.corner(4)
                                                 color: secHover.containsMouse ? win.panelInset : "transparent"
 
@@ -931,14 +931,14 @@ ApplicationWindow {
 
                                                     Label {
                                                         text: (secDelegate.modelData.open ? "▾" : "▸")
-                                                        font.pixelSize: 10
+                                                        font.pixelSize: 12
                                                         color: win.subtleText
                                                     }
 
                                                     Label {
                                                         Layout.fillWidth: true
                                                         text: secDelegate.modelData.title.toUpperCase()
-                                                        font.pixelSize: 10
+                                                        font.pixelSize: 12
                                                         font.letterSpacing: 0.9
                                                         font.weight: Font.DemiBold
                                                         color: win.mutedText
@@ -947,7 +947,7 @@ ApplicationWindow {
 
                                                     Label {
                                                         text: String(secDelegate.modelData.items.length)
-                                                        font.pixelSize: 10
+                                                        font.pixelSize: 12
                                                         font.features: ({ "tnum": 1 })
                                                         color: win.subtleText
                                                     }
@@ -969,7 +969,7 @@ ApplicationWindow {
                                                     readonly property bool inMix: !!modelData.active
                                                     objectName: "libraryItem_" + modelData.soundId
                                                     Layout.fillWidth: true
-                                                    Layout.preferredHeight: 34
+                                                    Layout.preferredHeight: 38
                                                     radius: win.corner(6)
                                                     color: inMix ? win.accentTint
                                                         : (libItemHover.containsMouse ? win.panelInset : "transparent")
@@ -998,7 +998,7 @@ ApplicationWindow {
 
                                                         DuotoneGlyph {
                                                             kind: modelData.iconKey
-                                                            glyphSize: 18
+                                                            glyphSize: 20
                                                             strokeColor: inMix ? theme.foreground : win.mutedText
                                                             accentColor: theme.accent
                                                             fillAlpha: inMix ? 0.30 : 0.14
@@ -1008,7 +1008,7 @@ ApplicationWindow {
                                                             Layout.fillWidth: true
                                                             elide: Text.ElideRight
                                                             text: modelData.name
-                                                            font.pixelSize: 12
+                                                            font.pixelSize: 14
                                                             font.weight: inMix ? Font.Medium : Font.Normal
                                                             color: inMix ? theme.foreground : win.mutedText
                                                         }
@@ -1027,7 +1027,7 @@ ApplicationWindow {
 
                                                         Label {
                                                             text: inMix ? "✓" : "+"
-                                                            font.pixelSize: 13
+                                                            font.pixelSize: 15
                                                             font.weight: Font.Medium
                                                             color: inMix ? theme.accent : win.subtleText
                                                         }
@@ -1039,7 +1039,7 @@ ApplicationWindow {
                                             Rectangle {
                                                 visible: secDelegate.modelData.key === "yours" && secDelegate.modelData.open
                                                 Layout.fillWidth: true
-                                                Layout.preferredHeight: 32
+                                                Layout.preferredHeight: 38
                                                 radius: win.corner(6)
                                                 color: addCustomRowHover.containsMouse ? win.panelInset : "transparent"
                                                 border.width: 1
@@ -1051,11 +1051,11 @@ ApplicationWindow {
                                                     anchors.rightMargin: 10
                                                     spacing: 8
 
-                                                    Label { text: "+"; font.pixelSize: 13; color: theme.accent }
+                                                    Label { text: "+"; font.pixelSize: 15; color: theme.accent }
                                                     Label {
                                                         Layout.fillWidth: true
                                                         text: qsTr("Add custom sound")
-                                                        font.pixelSize: 12
+                                                        font.pixelSize: 14
                                                         color: win.mutedText
                                                     }
                                                 }
@@ -1124,17 +1124,17 @@ ApplicationWindow {
                                 AbstractButton {
                                     id: playButton
                                     objectName: "playButton"
-                                    implicitWidth: 46
-                                    implicitHeight: 46
-                                    Layout.preferredWidth: 46
-                                    Layout.preferredHeight: 46
+                                    implicitWidth: 52
+                                    implicitHeight: 52
+                                    Layout.preferredWidth: 52
+                                    Layout.preferredHeight: 52
                                     padding: 0
                                     focusPolicy: Qt.NoFocus
                                     Accessible.name: backend.playing ? qsTr("Pause") : qsTr("Play")
                                     onClicked: backend.togglePlayback()
 
                                     background: Rectangle {
-                                        radius: win.r > 0 ? Math.min(win.r, 23) : 0
+                                        radius: win.r > 0 ? Math.min(win.r, 26) : 0
                                         color: theme.accent
                                         opacity: playButton.down ? 0.84 : 1.0
                                     }
@@ -1145,7 +1145,7 @@ ApplicationWindow {
                                             anchors.centerIn: parent
                                             anchors.horizontalCenterOffset: backend.playing ? 0 : 1
                                             kind: backend.playing ? "pause" : "play"
-                                            glyphSize: 20
+                                            glyphSize: 22
                                             property color color: theme.accentForeground
                                             strokeColor: color
                                             accentColor: theme.accentForeground
@@ -1167,7 +1167,7 @@ ApplicationWindow {
                                             : (backend.currentPreset.length > 0
                                                 ? backend.currentPreset
                                                 : (backend.activeCount > 0 ? qsTr("Custom mix") : qsTr("Backdrop")))
-                                        font.pixelSize: win.narrowMode ? 17 : 19
+                                        font.pixelSize: win.narrowMode ? 20 : 24
                                         font.weight: Font.DemiBold
                                         font.features: backend.focusActive ? ({ "tnum": 1 }) : ({})
                                         color: backend.focusActive ? theme.accent : theme.foreground
@@ -1181,7 +1181,7 @@ ApplicationWindow {
                                             text: backend.activeCount > 0
                                                 ? qsTr("%Ln sounds active", "", backend.activeCount)
                                                 : qsTr("No sounds active")
-                                            font.pixelSize: 12
+                                            font.pixelSize: 14
                                             font.features: ({ "tnum": 1 })
                                             color: win.mutedText
                                         }
@@ -1189,14 +1189,14 @@ ApplicationWindow {
                                         Label {
                                             visible: backend.focusActive
                                             text: "· " + qsTr("Cycle %1 of %2").arg(backend.focusCycle).arg(backend.focusLongBreakInterval)
-                                            font.pixelSize: 11
+                                            font.pixelSize: 13
                                             color: win.subtleText
                                         }
 
                                         Label {
                                             visible: !backend.focusActive && !win.narrowMode
                                             text: "· Space"
-                                            font.pixelSize: 11
+                                            font.pixelSize: 13
                                             color: win.subtleText
                                         }
                                     }
@@ -1206,8 +1206,8 @@ ApplicationWindow {
                                 Rectangle {
                                     id: timerButton
                                     objectName: "timerButton"
-                                    Layout.preferredHeight: 30
-                                    Layout.preferredWidth: timerChipRow.implicitWidth + 16
+                                    Layout.preferredHeight: 34
+                                    Layout.preferredWidth: timerChipRow.implicitWidth + 18
                                     radius: win.corner(7)
                                     color: (backend.sleepTimerActive || backend.focusActive) ? win.accentTint
                                         : (timerMouse.containsMouse ? win.panelHover : win.panelInset)
@@ -1224,7 +1224,7 @@ ApplicationWindow {
 
                                         DuotoneGlyph {
                                             kind: "clock"
-                                            glyphSize: 14
+                                            glyphSize: 16
                                             strokeColor: (backend.sleepTimerActive || backend.focusActive) ? theme.accent : win.mutedText
                                             accentColor: theme.accent
                                             fillAlpha: (backend.sleepTimerActive || backend.focusActive) ? 0.30 : 0.14
@@ -1234,7 +1234,7 @@ ApplicationWindow {
                                             text: backend.sleepTimerActive
                                                 ? win.formatCountdown(backend.sleepRemainingSeconds)
                                                 : (backend.focusActive ? qsTr("Focus") : (win.narrowMode ? qsTr("Timer") : qsTr("Timer  T")))
-                                            font.pixelSize: 11
+                                            font.pixelSize: 13
                                             font.weight: (backend.sleepTimerActive || backend.focusActive) ? Font.Medium : Font.Normal
                                             font.features: ({ "tnum": 1 })
                                             color: (backend.sleepTimerActive || backend.focusActive) ? theme.accent : win.mutedText
@@ -1260,8 +1260,8 @@ ApplicationWindow {
 
                                 Rectangle {
                                     objectName: "masterMuteButton"
-                                    Layout.preferredWidth: 26
-                                    Layout.preferredHeight: 24
+                                    Layout.preferredWidth: 30
+                                    Layout.preferredHeight: 28
                                     radius: win.corner(5)
                                     color: backend.muted ? win.accentTint : (masterMuteHover.containsMouse ? win.panelHover : "transparent")
                                     border.width: 1
@@ -1273,7 +1273,7 @@ ApplicationWindow {
                                     DuotoneGlyph {
                                         anchors.centerIn: parent
                                         kind: backend.muted ? "muted" : "volume"
-                                        glyphSize: 14
+                                        glyphSize: 16
                                         strokeColor: backend.muted ? theme.accent : win.mutedText
                                         accentColor: theme.accent
                                         fillAlpha: backend.muted ? 0.30 : 0.14
@@ -1290,7 +1290,7 @@ ApplicationWindow {
 
                                 Label {
                                     text: qsTr("MASTER")
-                                    font.pixelSize: 10
+                                    font.pixelSize: 12
                                     font.letterSpacing: 0.9
                                     font.weight: Font.DemiBold
                                     color: win.mutedText
@@ -1344,10 +1344,10 @@ ApplicationWindow {
                                 }
 
                                 Label {
-                                    Layout.preferredWidth: 36
+                                    Layout.preferredWidth: 42
                                     horizontalAlignment: Text.AlignRight
                                     text: backend.muted ? qsTr("Mute") : (Math.round(backend.masterVolume * 100) + "%")
-                                    font.pixelSize: 11
+                                    font.pixelSize: 13
                                     font.weight: Font.Medium
                                     font.features: ({ "tnum": 1 })
                                     color: backend.muted ? theme.accent : theme.foreground
@@ -1366,7 +1366,7 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             Label {
                                 text: qsTr("SCENES")
-                                font.pixelSize: 10
+                                font.pixelSize: 12
                                 font.letterSpacing: 1.1
                                 font.weight: Font.DemiBold
                                 color: win.mutedText
@@ -1377,12 +1377,12 @@ ApplicationWindow {
                                 padding: 2
                                 focusPolicy: Qt.NoFocus
                                 text: qsTr("+ Save mix")
-                                font.pixelSize: 10
+                                font.pixelSize: 12
                                 onClicked: renamePopup.open()
                             }
                             Label {
                                 text: qsTr("Pinned first")
-                                font.pixelSize: 10
+                                font.pixelSize: 12
                                 color: win.subtleText
                             }
                         }
@@ -1390,7 +1390,7 @@ ApplicationWindow {
                         Flickable {
                             id: scenesFlick
                             Layout.fillWidth: true
-                            Layout.preferredHeight: 68
+                            Layout.preferredHeight: 78
                             clip: true
                             contentWidth: scenesRow.implicitWidth
                             contentHeight: height
@@ -1409,8 +1409,8 @@ ApplicationWindow {
                                         readonly property bool isCurrent: backend.currentPreset === modelData.name
 
                                         objectName: "sceneCard_" + index
-                                        Layout.preferredWidth: win.narrowMode ? 132 : 148
-                                        Layout.preferredHeight: 66
+                                        Layout.preferredWidth: win.narrowMode ? 148 : 168
+                                        Layout.preferredHeight: 76
                                         radius: win.r
                                         color: win.panelBg
                                         border.width: isCurrent ? 1.5 : 1
@@ -1453,7 +1453,7 @@ ApplicationWindow {
                                                 Label {
                                                     objectName: "favoritePreset_" + index
                                                     text: modelData.favorite ? "★" : (sceneCardMouse.containsMouse ? "☆" : "")
-                                                    font.pixelSize: 11
+                                                    font.pixelSize: 13
                                                     color: modelData.favorite ? theme.accent : win.mutedText
                                                     MouseArea {
                                                         anchors.fill: parent
@@ -1470,7 +1470,7 @@ ApplicationWindow {
 
                                                 Label {
                                                     text: qsTr("%Ln layers", "", modelData.soundCount)
-                                                    font.pixelSize: 10
+                                                    font.pixelSize: 12
                                                     font.features: ({ "tnum": 1 })
                                                     color: win.mutedText
                                                 }
@@ -1478,7 +1478,7 @@ ApplicationWindow {
                                                 Label {
                                                     visible: sceneCardMouse.containsMouse && index >= 4
                                                     text: "×"
-                                                    font.pixelSize: 12
+                                                    font.pixelSize: 14
                                                     color: win.mutedText
                                                     MouseArea {
                                                         anchors.fill: parent
@@ -1498,7 +1498,7 @@ ApplicationWindow {
                                                 Layout.fillWidth: true
                                                 elide: Text.ElideRight
                                                 text: modelData.name
-                                                font.pixelSize: 12
+                                                font.pixelSize: 14
                                                 font.weight: Font.DemiBold
                                                 color: isCurrent ? theme.accent : theme.foreground
                                             }
@@ -1509,7 +1509,7 @@ ApplicationWindow {
                         }
                     }
 
-                    // 5. Active Layers Stack (56px lanes or friendly Empty State).
+                    // 5. Active Layers Stack (64px lanes or friendly Empty State).
                     ColumnLayout {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
@@ -1520,7 +1520,7 @@ ApplicationWindow {
 
                             Label {
                                 text: qsTr("LAYERS")
-                                font.pixelSize: 10
+                                font.pixelSize: 12
                                 font.letterSpacing: 1.1
                                 font.weight: Font.DemiBold
                                 color: win.mutedText
@@ -1531,7 +1531,7 @@ ApplicationWindow {
                             Label {
                                 visible: backend.activeLayers.length > 0 && !win.narrowMode
                                 text: qsTr("Drag lane · Scroll · 1–9")
-                                font.pixelSize: 10
+                                font.pixelSize: 12
                                 color: win.subtleText
                             }
                         }
@@ -1549,15 +1549,15 @@ ApplicationWindow {
 
                             ColumnLayout {
                                 anchors.centerIn: parent
-                                spacing: 12
-                                width: Math.min(parent.width - 36, 360)
+                                spacing: 14
+                                width: Math.min(parent.width - 36, 400)
 
                                 Label {
                                     Layout.fillWidth: true
                                     horizontalAlignment: Text.AlignHCenter
                                     wrapMode: Text.WordWrap
                                     text: qsTr("Nothing playing. Press / to add a sound, or pick a scene.")
-                                    font.pixelSize: 13
+                                    font.pixelSize: 15
                                     color: theme.foreground
                                 }
 
@@ -1690,17 +1690,17 @@ ApplicationWindow {
                 AbstractButton {
                     id: miniPlayButton
                     objectName: "miniPlayButton"
-                    implicitWidth: 36
-                    implicitHeight: 36
-                    Layout.preferredWidth: 36
-                    Layout.preferredHeight: 36
+                    implicitWidth: 40
+                    implicitHeight: 40
+                    Layout.preferredWidth: 40
+                    Layout.preferredHeight: 40
                     padding: 0
                     focusPolicy: Qt.NoFocus
                     Accessible.name: backend.playing ? qsTr("Pause") : qsTr("Play")
                     onClicked: backend.togglePlayback()
 
                     background: Rectangle {
-                        radius: win.r > 0 ? Math.min(win.r, 18) : 0
+                        radius: win.r > 0 ? Math.min(win.r, 20) : 0
                         color: theme.accent
                         opacity: miniPlayButton.down ? 0.84 : 1.0
                     }
@@ -1710,7 +1710,7 @@ ApplicationWindow {
                             anchors.centerIn: parent
                             anchors.horizontalCenterOffset: backend.playing ? 0 : 1
                             kind: backend.playing ? "pause" : "play"
-                            glyphSize: 16
+                            glyphSize: 18
                             strokeColor: theme.accentForeground
                             accentColor: theme.accentForeground
                             fillAlpha: 0.35
@@ -1720,21 +1720,21 @@ ApplicationWindow {
 
                 ColumnLayout {
                     spacing: 2
-                    Layout.preferredWidth: 96
-                    Layout.maximumWidth: 96
+                    Layout.preferredWidth: 108
+                    Layout.maximumWidth: 108
 
                     RowLayout {
                         Layout.fillWidth: true
                         Label {
                             text: qsTr("MASTER")
-                            font.pixelSize: 9
+                            font.pixelSize: 11
                             font.letterSpacing: 0.7
                             color: win.mutedText
                         }
                         Item { Layout.fillWidth: true }
                         Label {
                             text: backend.muted ? qsTr("Mute") : (Math.round(backend.masterVolume * 100) + "%")
-                            font.pixelSize: 10
+                            font.pixelSize: 12
                             font.features: ({ "tnum": 1 })
                             color: backend.muted ? theme.accent : theme.foreground
                         }
@@ -1810,7 +1810,7 @@ ApplicationWindow {
                             visible: backend.activeLayers.length === 0
                             anchors.verticalCenter: parent.verticalCenter
                             text: qsTr("No sounds active")
-                            font.pixelSize: 12
+                            font.pixelSize: 13
                             color: win.mutedText
                         }
 
@@ -1818,8 +1818,8 @@ ApplicationWindow {
                             model: backend.activeLayers
                             delegate: Rectangle {
                                 required property var modelData
-                                width: chipRow.implicitWidth + 16
-                                height: 28
+                                width: chipRow.implicitWidth + 18
+                                height: 32
                                 radius: win.corner(7)
                                 color: chipHover.containsMouse ? win.panelHover : win.accentTint
                                 border.width: 1
@@ -1832,13 +1832,13 @@ ApplicationWindow {
 
                                     Label {
                                         text: modelData.name
-                                        font.pixelSize: 11
+                                        font.pixelSize: 13
                                         font.weight: Font.Medium
                                         color: theme.foreground
                                     }
                                     Label {
                                         text: Math.round(modelData.volume * 100) + "%"
-                                        font.pixelSize: 10
+                                        font.pixelSize: 12
                                         font.features: ({ "tnum": 1 })
                                         color: theme.accent
                                     }
@@ -1858,8 +1858,8 @@ ApplicationWindow {
 
                 Rectangle {
                     objectName: "miniExpandButton"
-                    Layout.preferredWidth: 28
-                    Layout.preferredHeight: 28
+                    Layout.preferredWidth: 32
+                    Layout.preferredHeight: 32
                     radius: win.corner(6)
                     color: expandHover.containsMouse ? win.panelHover : win.panelInset
                     border.width: 1
@@ -1868,7 +1868,7 @@ ApplicationWindow {
                     Accessible.role: Accessible.Button
                     Accessible.name: qsTr("Full view")
 
-                    Label { anchors.centerIn: parent; text: "↗"; font.pixelSize: 13; color: theme.foreground }
+                    Label { anchors.centerIn: parent; text: "↗"; font.pixelSize: 15; color: theme.foreground }
 
                     MouseArea {
                         id: expandHover
@@ -2027,8 +2027,8 @@ ApplicationWindow {
         id: menuPopup
         objectName: "menuPopup"
         x: win.rightToLeft ? 16 : win.width - width - 16
-        y: 50
-        width: 286
+        y: 54
+        width: 308
         height: Math.min(contentCol.implicitHeight + 16, win.height - 64)
         modal: false
         focus: true
@@ -2048,7 +2048,7 @@ ApplicationWindow {
             signal toggled(bool value)
 
             Layout.fillWidth: true
-            Layout.preferredHeight: 34
+            Layout.preferredHeight: 38
             radius: win.corner(6)
             color: toggleMouse.containsMouse ? win.panelHover : "transparent"
 
@@ -2069,7 +2069,7 @@ ApplicationWindow {
                 Label {
                     Layout.fillWidth: true
                     text: toggleRow.labelText
-                    font.pixelSize: 12
+                    font.pixelSize: 14
                     color: theme.foreground
                 }
 
@@ -2088,7 +2088,7 @@ ApplicationWindow {
             signal triggered()
 
             Layout.fillWidth: true
-            Layout.preferredHeight: 32
+            Layout.preferredHeight: 36
             radius: win.corner(6)
             color: rowEnabled && actionMouse.containsMouse ? win.panelHover : "transparent"
             opacity: rowEnabled ? 1.0 : 0.42
@@ -2111,14 +2111,14 @@ ApplicationWindow {
                 Label {
                     Layout.fillWidth: true
                     text: actionRow.labelText
-                    font.pixelSize: 12
+                    font.pixelSize: 14
                     color: theme.foreground
                 }
 
                 Label {
                     visible: actionRow.shortcutHint.length > 0
                     text: actionRow.shortcutHint
-                    font.pixelSize: 10
+                    font.pixelSize: 12
                     color: win.mutedText
                 }
             }
@@ -2146,12 +2146,12 @@ ApplicationWindow {
                     Layout.bottomMargin: 4
                     spacing: 8
 
-                    Label { text: qsTr("Warmth"); font.pixelSize: 12; color: theme.foreground }
+                    Label { text: qsTr("Warmth"); font.pixelSize: 14; color: theme.foreground }
                     Slider {
                         id: warmthSlider
                         objectName: "warmthSlider"
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 22
+                        Layout.preferredHeight: 24
                         from: 0.0
                         to: 1.0
                         stepSize: 0.05
@@ -2161,10 +2161,10 @@ ApplicationWindow {
                         onMoved: backend.setWarmth(value)
                     }
                     Label {
-                        Layout.preferredWidth: 32
+                        Layout.preferredWidth: 36
                         horizontalAlignment: Text.AlignRight
                         text: Math.round(backend.warmth * 100) + "%"
-                        font.pixelSize: 11
+                        font.pixelSize: 13
                         font.features: ({ "tnum": 1 })
                         color: win.mutedText
                     }
@@ -2298,7 +2298,7 @@ ApplicationWindow {
         id: renamePopup
         objectName: "renamePopup"
         anchors.centerIn: Overlay.overlay
-        width: Math.min(win.width - 28, 340)
+        width: Math.min(win.width - 28, 368)
         modal: true
         focus: true
         padding: 18
@@ -2317,14 +2317,14 @@ ApplicationWindow {
             LayoutMirroring.enabled: win.rightToLeft
             LayoutMirroring.childrenInherit: true
 
-            Label { text: qsTr("Save current mix…"); font.pixelSize: 15; font.weight: Font.DemiBold; color: theme.foreground }
+            Label { text: qsTr("Save current mix…"); font.pixelSize: 17; font.weight: Font.DemiBold; color: theme.foreground }
 
             TextField {
                 id: mixRenameField
                 objectName: "presetNameField"
                 Layout.fillWidth: true
                 placeholderText: qsTr("Scene name")
-                font.pixelSize: 13
+                font.pixelSize: 14
                 onAccepted: {
                     if (backend.savePreset(text)) {
                         text = ""
@@ -2358,7 +2358,7 @@ ApplicationWindow {
         id: sharePopup
         objectName: "sharePopup"
         anchors.centerIn: Overlay.overlay
-        width: Math.min(win.width - 28, 360)
+        width: Math.min(win.width - 28, 388)
         modal: true
         focus: true
         padding: 18
@@ -2374,12 +2374,12 @@ ApplicationWindow {
 
             RowLayout {
                 Layout.fillWidth: true
-                Label { Layout.fillWidth: true; text: qsTr("Share mix"); font.pixelSize: 15; font.weight: Font.DemiBold; color: theme.foreground }
+                Label { Layout.fillWidth: true; text: qsTr("Share mix"); font.pixelSize: 17; font.weight: Font.DemiBold; color: theme.foreground }
                 Label {
                     id: shareStatusLabel
                     objectName: "shareStatusLabel"
                     visible: text.length > 0
-                    font.pixelSize: 11
+                    font.pixelSize: 13
                     color: isError ? theme.colors.red : theme.accent
                     property bool isError: false
                 }
@@ -2404,7 +2404,7 @@ ApplicationWindow {
                     objectName: "importMixField"
                     Layout.fillWidth: true
                     placeholderText: qsTr("Paste backdrop://…")
-                    font.pixelSize: 12
+                    font.pixelSize: 14
                     onAccepted: {
                         if (backend.importMixString(text)) {
                             text = ""
@@ -2442,8 +2442,8 @@ ApplicationWindow {
             RowLayout {
                 visible: backend.recentMixes.length > 0
                 Layout.fillWidth: true
-                Label { Layout.fillWidth: true; text: qsTr("Recent mixes"); font.pixelSize: 12; font.weight: Font.DemiBold; color: win.mutedText }
-                ToolButton { padding: 3; focusPolicy: Qt.NoFocus; text: qsTr("Clear"); font.pixelSize: 11; onClicked: backend.clearRecentMixes() }
+                Label { Layout.fillWidth: true; text: qsTr("Recent mixes"); font.pixelSize: 13; font.weight: Font.DemiBold; color: win.mutedText }
+                ToolButton { padding: 3; focusPolicy: Qt.NoFocus; text: qsTr("Clear"); font.pixelSize: 12; onClicked: backend.clearRecentMixes() }
             }
 
             Repeater {
@@ -2451,7 +2451,7 @@ ApplicationWindow {
                 delegate: Rectangle {
                     required property var modelData
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 30
+                    Layout.preferredHeight: 34
                     radius: win.corner(5)
                     color: recHover.containsMouse ? win.panelHover : "transparent"
 
@@ -2467,8 +2467,8 @@ ApplicationWindow {
                         anchors.fill: parent
                         anchors.leftMargin: 8
                         anchors.rightMargin: 8
-                        Label { Layout.fillWidth: true; elide: Text.ElideRight; text: modelData.label; font.pixelSize: 12; color: theme.foreground }
-                        Label { text: String(modelData.soundCount); font.pixelSize: 11; font.features: ({ "tnum": 1 }); color: win.mutedText }
+                        Label { Layout.fillWidth: true; elide: Text.ElideRight; text: modelData.label; font.pixelSize: 14; color: theme.foreground }
+                        Label { text: String(modelData.soundCount); font.pixelSize: 13; font.features: ({ "tnum": 1 }); color: win.mutedText }
                     }
                 }
             }
@@ -2497,10 +2497,10 @@ ApplicationWindow {
             ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 2
-                Label { text: qsTr("Sleep timer"); font.pixelSize: 16; font.weight: Font.DemiBold; color: theme.foreground }
+                Label { text: qsTr("Sleep timer"); font.pixelSize: 18; font.weight: Font.DemiBold; color: theme.foreground }
                 Label {
                     color: backend.sleepTimerActive ? theme.accent : win.mutedText
-                    font.pixelSize: 12
+                    font.pixelSize: 14
                     font.features: ({ "tnum": 1 })
                     text: backend.sleepTimerActive
                         ? qsTr("Fading out in %1").arg(win.formatCountdown(backend.sleepRemainingSeconds))
@@ -2521,7 +2521,7 @@ ApplicationWindow {
                         required property int modelData
                         objectName: "timerPreset_" + modelData
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 40
+                        Layout.preferredHeight: 42
                         radius: win.corner(7)
                         color: padMouse.containsMouse ? win.accentTint : win.panelInset
                         border.width: 1
@@ -2530,7 +2530,7 @@ ApplicationWindow {
                         Label {
                             anchors.centerIn: parent
                             text: qsTr("%Ln min", "", presetPad.modelData)
-                            font.pixelSize: 12
+                            font.pixelSize: 14
                             font.weight: Font.Medium
                             font.features: ({ "tnum": 1 })
                             color: padMouse.containsMouse ? theme.accent : theme.foreground
@@ -2579,7 +2579,7 @@ ApplicationWindow {
                             horizontalAlignment: TextInput.AlignHCenter
                             verticalAlignment: TextInput.AlignVCenter
                             color: theme.foreground
-                            font.pixelSize: 13
+                            font.pixelSize: 15
                             font.weight: Font.Medium
                             validator: IntValidator { bottom: 1; top: 480 }
                             text: String(sleepPopup.customMinutes)
@@ -2624,7 +2624,7 @@ ApplicationWindow {
             ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 6
-                Label { text: qsTr("Gentle fade"); font.pixelSize: 12; font.weight: Font.Medium; color: win.mutedText }
+                Label { text: qsTr("Gentle fade"); font.pixelSize: 13; font.weight: Font.Medium; color: win.mutedText }
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 6
@@ -2634,7 +2634,7 @@ ApplicationWindow {
                             required property int modelData
                             readonly property bool chosen: backend.sleepGentleFadeMinutes === modelData
                             Layout.fillWidth: true
-                            Layout.preferredHeight: 28
+                            Layout.preferredHeight: 32
                             radius: win.corner(6)
                             color: chosen ? win.accentTint : win.panelInset
                             border.width: 1
@@ -2642,7 +2642,7 @@ ApplicationWindow {
                             Label {
                                 anchors.centerIn: parent
                                 text: modelData === 0 ? qsTr("Off") : qsTr("%Ln min", "", modelData)
-                                font.pixelSize: 11
+                                font.pixelSize: 13
                                 color: chosen ? theme.accent : theme.foreground
                             }
                             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: backend.setSleepGentleFadeMinutes(modelData) }
@@ -2654,7 +2654,7 @@ ApplicationWindow {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 8
-                Label { Layout.fillWidth: true; text: qsTr("Wake me"); font.pixelSize: 13; color: theme.foreground }
+                Label { Layout.fillWidth: true; text: qsTr("Wake me"); font.pixelSize: 14; color: theme.foreground }
                 BackdropStepper {
                     Layout.preferredWidth: 108
                     stepperEnabled: backend.wakeEnabled
@@ -2690,7 +2690,7 @@ ApplicationWindow {
         id: focusPopup
         objectName: "focusPopup"
         anchors.centerIn: Overlay.overlay
-        width: Math.min(win.width - 28, 368)
+        width: Math.min(win.width - 28, 400)
         modal: true
         focus: true
         padding: 20
@@ -2716,7 +2716,7 @@ ApplicationWindow {
                         text: backend.focusActive
                             ? win.focusStageLabel(backend.focusStage) + " · " + win.formatCountdown(backend.focusRemainingSeconds)
                             : qsTr("Focus session")
-                        font.pixelSize: 15
+                        font.pixelSize: 17
                         font.weight: Font.DemiBold
                         color: backend.focusActive ? theme.accent : theme.foreground
                     }
@@ -2725,7 +2725,7 @@ ApplicationWindow {
                         text: backend.focusActive
                             ? qsTr("Cycle %1 of %2").arg(backend.focusCycle).arg(backend.focusLongBreakInterval)
                             : qsTr("Timed focus and break intervals")
-                        font.pixelSize: 12
+                        font.pixelSize: 14
                         color: win.mutedText
                     }
                 }
@@ -2748,19 +2748,19 @@ ApplicationWindow {
                 columnSpacing: 12
                 rowSpacing: 8
 
-                Label { text: qsTr("Work (min)"); font.pixelSize: 12; color: win.mutedText }
+                Label { text: qsTr("Work (min)"); font.pixelSize: 14; color: win.mutedText }
                 BackdropStepper { Layout.alignment: Qt.AlignRight; valueText: String(backend.focusWorkMinutes); onDecrement: backend.setFocusWorkMinutes(backend.focusWorkMinutes - 5); onIncrement: backend.setFocusWorkMinutes(backend.focusWorkMinutes + 5) }
 
-                Label { text: qsTr("Break (min)"); font.pixelSize: 12; color: win.mutedText }
+                Label { text: qsTr("Break (min)"); font.pixelSize: 14; color: win.mutedText }
                 BackdropStepper { Layout.alignment: Qt.AlignRight; valueText: String(backend.focusBreakMinutes); onDecrement: backend.setFocusBreakMinutes(backend.focusBreakMinutes - 1); onIncrement: backend.setFocusBreakMinutes(backend.focusBreakMinutes + 1) }
 
-                Label { text: qsTr("Long break (min)"); font.pixelSize: 12; color: win.mutedText }
+                Label { text: qsTr("Long break (min)"); font.pixelSize: 14; color: win.mutedText }
                 BackdropStepper { Layout.alignment: Qt.AlignRight; valueText: String(backend.focusLongBreakMinutes); onDecrement: backend.setFocusLongBreakMinutes(backend.focusLongBreakMinutes - 5); onIncrement: backend.setFocusLongBreakMinutes(backend.focusLongBreakMinutes + 5) }
 
-                Label { text: qsTr("Work preset"); font.pixelSize: 12; color: win.mutedText }
+                Label { text: qsTr("Work preset"); font.pixelSize: 14; color: win.mutedText }
                 BackdropComboBox { Layout.fillWidth: true; model: win.presetNames(); currentIndex: Math.max(0, model.indexOf(backend.focusWorkPreset)); onActivated: backend.setFocusWorkPreset(currentText) }
 
-                Label { text: qsTr("Break preset"); font.pixelSize: 12; color: win.mutedText }
+                Label { text: qsTr("Break preset"); font.pixelSize: 14; color: win.mutedText }
                 BackdropComboBox { Layout.fillWidth: true; model: win.presetNames(); currentIndex: Math.max(0, model.indexOf(backend.focusBreakPreset)); onActivated: backend.setFocusBreakPreset(currentText) }
             }
 
@@ -2768,12 +2768,12 @@ ApplicationWindow {
 
             RowLayout {
                 Layout.fillWidth: true
-                Label { Layout.fillWidth: true; text: qsTr("Transition chime"); font.pixelSize: 12; color: theme.foreground }
+                Label { Layout.fillWidth: true; text: qsTr("Transition chime"); font.pixelSize: 14; color: theme.foreground }
                 BackdropSwitch { checked: backend.focusChimeEnabled; onToggled: function(v) { backend.setFocusChimeEnabled(v) } }
             }
             RowLayout {
                 Layout.fillWidth: true
-                Label { Layout.fillWidth: true; text: qsTr("Desktop notification"); font.pixelSize: 12; color: theme.foreground }
+                Label { Layout.fillWidth: true; text: qsTr("Desktop notification"); font.pixelSize: 14; color: theme.foreground }
                 BackdropSwitch { checked: backend.focusNotifyEnabled; onToggled: function(v) { backend.setFocusNotifyEnabled(v) } }
             }
         }
@@ -2783,7 +2783,7 @@ ApplicationWindow {
         id: oneShotsPopup
         objectName: "oneShotsPopup"
         anchors.centerIn: Overlay.overlay
-        width: Math.min(win.width - 28, 330)
+        width: Math.min(win.width - 28, 360)
         modal: true
         focus: true
         padding: 18
@@ -2801,8 +2801,8 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 ColumnLayout {
                     Layout.fillWidth: true; spacing: 2
-                    Label { text: qsTr("Random one-shots"); font.pixelSize: 15; font.weight: Font.DemiBold; color: theme.foreground }
-                    Label { text: qsTr("Layer occasional nature events"); font.pixelSize: 12; color: win.mutedText }
+                    Label { text: qsTr("Random one-shots"); font.pixelSize: 17; font.weight: Font.DemiBold; color: theme.foreground }
+                    Label { text: qsTr("Layer occasional nature events"); font.pixelSize: 14; color: win.mutedText }
                 }
                 BackdropSwitch { objectName: "oneShotsSwitch"; checked: backend.oneShotsEnabled; onToggled: function(v) { backend.setOneShotsEnabled(v) } }
             }
@@ -2812,7 +2812,7 @@ ApplicationWindow {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 8
-                Label { text: qsTr("Intensity"); font.pixelSize: 12; color: theme.foreground }
+                Label { text: qsTr("Intensity"); font.pixelSize: 14; color: theme.foreground }
                 Slider {
                     objectName: "oneShotsIntensitySlider"
                     Layout.fillWidth: true
@@ -2822,7 +2822,7 @@ ApplicationWindow {
                     focusPolicy: Qt.NoFocus
                     onMoved: backend.setOneShotsIntensity(value)
                 }
-                Label { text: Math.round(backend.oneShotsIntensity * 100) + "%"; font.pixelSize: 11; font.features: ({ "tnum": 1 }); color: win.mutedText }
+                Label { text: Math.round(backend.oneShotsIntensity * 100) + "%"; font.pixelSize: 13; font.features: ({ "tnum": 1 }); color: win.mutedText }
             }
 
             Repeater {
@@ -2834,7 +2834,7 @@ ApplicationWindow {
                 delegate: RowLayout {
                     required property var modelData
                     Layout.fillWidth: true
-                    Label { Layout.fillWidth: true; text: modelData.label; font.pixelSize: 12; color: backend.oneShotsEnabled ? theme.foreground : win.mutedText }
+                    Label { Layout.fillWidth: true; text: modelData.label; font.pixelSize: 14; color: backend.oneShotsEnabled ? theme.foreground : win.mutedText }
                     BackdropSwitch {
                         enabled: backend.oneShotsEnabled
                         checked: !!backend.oneShotEvents[modelData.id]
@@ -2906,7 +2906,7 @@ ApplicationWindow {
 
             RowLayout {
                 Layout.fillWidth: true
-                Label { Layout.fillWidth: true; text: qsTr("Breathing guide"); font.pixelSize: 15; font.weight: Font.DemiBold; color: theme.foreground }
+                Label { Layout.fillWidth: true; text: qsTr("Breathing guide"); font.pixelSize: 17; font.weight: Font.DemiBold; color: theme.foreground }
                 RowLayout {
                     spacing: 6
                     Repeater {
@@ -2914,13 +2914,13 @@ ApplicationWindow {
                         delegate: Rectangle {
                             required property var modelData
                             readonly property bool chosen: breathingPopup.pattern === modelData.id
-                            Layout.preferredWidth: patLbl.implicitWidth + 14
-                            Layout.preferredHeight: 26
+                            Layout.preferredWidth: patLbl.implicitWidth + 16
+                            Layout.preferredHeight: 30
                             radius: win.corner(6)
                             color: chosen ? win.accentTint : win.panelInset
                             border.width: 1
                             border.color: chosen ? theme.accent : win.borderHairline
-                            Label { id: patLbl; anchors.centerIn: parent; text: modelData.label; font.pixelSize: 11; color: chosen ? theme.accent : theme.foreground }
+                            Label { id: patLbl; anchors.centerIn: parent; text: modelData.label; font.pixelSize: 13; color: chosen ? theme.accent : theme.foreground }
                             MouseArea {
                                 anchors.fill: parent; cursorShape: Qt.PointingHandCursor
                                 onClicked: { breathingPopup.pattern = modelData.id; breathingPopup.stageIndex = 0; breathingPopup.phaseElapsed = 0.0 }
@@ -2932,12 +2932,12 @@ ApplicationWindow {
 
             Item {
                 Layout.alignment: Qt.AlignHCenter
-                Layout.preferredWidth: 156
-                Layout.preferredHeight: 156
+                Layout.preferredWidth: 164
+                Layout.preferredHeight: 164
 
                 Rectangle {
                     anchors.centerIn: parent
-                    width: 148; height: 148; radius: 74
+                    width: 152; height: 152; radius: 76
                     color: win.accentTint
                     border.width: 2
                     border.color: theme.accent
@@ -2947,11 +2947,11 @@ ApplicationWindow {
                 ColumnLayout {
                     anchors.centerIn: parent
                     spacing: 2
-                    Label { Layout.alignment: Qt.AlignHCenter; text: breathingPopup.stages[breathingPopup.stageIndex].label; font.pixelSize: 15; font.weight: Font.DemiBold; color: theme.foreground }
+                    Label { Layout.alignment: Qt.AlignHCenter; text: breathingPopup.stages[breathingPopup.stageIndex].label; font.pixelSize: 16; font.weight: Font.DemiBold; color: theme.foreground }
                     Label {
                         Layout.alignment: Qt.AlignHCenter
                         text: String(Math.max(1, Math.ceil(breathingPopup.stages[breathingPopup.stageIndex].secs - breathingPopup.phaseElapsed)))
-                        font.pixelSize: 22
+                        font.pixelSize: 24
                         font.weight: Font.Light
                         font.features: ({ "tnum": 1 })
                         color: theme.accent
@@ -2965,7 +2965,7 @@ ApplicationWindow {
         id: windowRulesPopup
         objectName: "windowRulesPopup"
         anchors.centerIn: Overlay.overlay
-        width: Math.min(win.width - 28, 380)
+        width: Math.min(win.width - 28, 420)
         modal: true
         focus: true
         padding: 18
@@ -2983,8 +2983,8 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 ColumnLayout {
                     Layout.fillWidth: true; spacing: 2
-                    Label { text: qsTr("Window-aware presets"); font.pixelSize: 15; font.weight: Font.DemiBold; color: theme.foreground }
-                    Label { text: qsTr("Switch presets when a window is focused"); font.pixelSize: 12; color: win.mutedText }
+                    Label { text: qsTr("Window-aware presets"); font.pixelSize: 17; font.weight: Font.DemiBold; color: theme.foreground }
+                    Label { text: qsTr("Switch presets when a window is focused"); font.pixelSize: 13; color: win.mutedText }
                 }
                 BackdropSwitch { objectName: "windowRulesSwitch"; checked: backend.windowRulesEnabled; onToggled: function(v) { backend.setWindowRulesEnabled(v) } }
             }
@@ -2998,9 +2998,9 @@ ApplicationWindow {
                     id: windowClassField
                     objectName: "windowClassField"
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 32
+                    Layout.preferredHeight: 36
                     placeholderText: qsTr("Window class (e.g. code)")
-                    font.pixelSize: 12
+                    font.pixelSize: 13
                     onAccepted: {
                         if (backend.addWindowRule(text, windowRulePresetCombo.currentText))
                             text = ""
@@ -3009,7 +3009,7 @@ ApplicationWindow {
                 BackdropComboBox {
                     id: windowRulePresetCombo
                     objectName: "windowRulePresetCombo"
-                    Layout.preferredWidth: 120
+                    Layout.preferredWidth: 132
                     model: win.presetNames()
                 }
                 BackdropPillButton {
@@ -3029,7 +3029,7 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter
                 text: qsTr("No window rules yet")
-                font.pixelSize: 12
+                font.pixelSize: 14
                 color: win.mutedText
             }
 
@@ -3038,7 +3038,7 @@ ApplicationWindow {
                 delegate: Rectangle {
                     required property var modelData
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 32
+                    Layout.preferredHeight: 36
                     radius: win.corner(6)
                     color: win.panelInset
                     border.width: 1
@@ -3049,10 +3049,10 @@ ApplicationWindow {
                         anchors.leftMargin: 10
                         anchors.rightMargin: 6
                         spacing: 8
-                        Label { Layout.fillWidth: true; elide: Text.ElideRight; text: modelData.windowClass; font.pixelSize: 12; font.weight: Font.Medium; color: theme.foreground }
-                        Label { text: "→"; font.pixelSize: 11; color: win.mutedText }
-                        Label { Layout.maximumWidth: 120; elide: Text.ElideRight; text: modelData.presetName; font.pixelSize: 12; color: theme.accent }
-                        ToolButton { Layout.preferredWidth: 22; Layout.preferredHeight: 22; padding: 0; focusPolicy: Qt.NoFocus; text: "×"; onClicked: backend.removeWindowRule(modelData.windowClass) }
+                        Label { Layout.fillWidth: true; elide: Text.ElideRight; text: modelData.windowClass; font.pixelSize: 14; font.weight: Font.Medium; color: theme.foreground }
+                        Label { text: "→"; font.pixelSize: 13; color: win.mutedText }
+                        Label { Layout.maximumWidth: 132; elide: Text.ElideRight; text: modelData.presetName; font.pixelSize: 14; color: theme.accent }
+                        ToolButton { Layout.preferredWidth: 26; Layout.preferredHeight: 26; padding: 0; focusPolicy: Qt.NoFocus; text: "×"; onClicked: backend.removeWindowRule(modelData.windowClass) }
                     }
                 }
             }
@@ -3063,7 +3063,7 @@ ApplicationWindow {
         id: help
         objectName: "help"
         anchors.centerIn: Overlay.overlay
-        width: Math.min(win.width - 28, 380)
+        width: Math.min(win.width - 28, 420)
         modal: true
         focus: true
         padding: 20
@@ -3073,11 +3073,11 @@ ApplicationWindow {
 
         ColumnLayout {
             width: parent.width
-            spacing: 7
+            spacing: 8
             LayoutMirroring.enabled: win.rightToLeft
             LayoutMirroring.childrenInherit: true
 
-            Label { text: qsTr("Keyboard shortcuts"); font.pixelSize: 15; font.weight: Font.DemiBold; Layout.bottomMargin: 4; color: theme.foreground }
+            Label { text: qsTr("Keyboard shortcuts"); font.pixelSize: 17; font.weight: Font.DemiBold; Layout.bottomMargin: 4; color: theme.foreground }
 
             Repeater {
                 model: [
@@ -3104,8 +3104,8 @@ ApplicationWindow {
                     required property var modelData
                     Layout.fillWidth: true
                     spacing: 14
-                    Label { Layout.preferredWidth: 108; text: modelData.keys; font.pixelSize: 12; font.bold: true; color: theme.accent }
-                    Label { Layout.fillWidth: true; text: modelData.action; font.pixelSize: 12; color: theme.foreground }
+                    Label { Layout.preferredWidth: 122; text: modelData.keys; font.pixelSize: 13; font.bold: true; color: theme.accent }
+                    Label { Layout.fillWidth: true; text: modelData.action; font.pixelSize: 13; color: theme.foreground }
                 }
             }
         }

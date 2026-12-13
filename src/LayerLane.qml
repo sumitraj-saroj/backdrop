@@ -48,7 +48,7 @@ Rectangle {
     signal resetTone()
 
     objectName: "layerLane_" + soundId
-    height: shapeOpen ? 104 : 56
+    height: shapeOpen ? 114 : 64
     radius: cornerRadius
     color: panelBgColor
     border.width: activeFocus ? 2 : 1
@@ -111,7 +111,7 @@ Rectangle {
         id: fillTrack
         objectName: "laneFill_" + lane.soundId
         anchors.top: parent.top
-        height: 56
+        height: 64
         readonly property real clampedVol: Math.max(0.0, Math.min(1.0, lane.volume))
         width: Math.max(0, Math.round(parent.width * clampedVol))
         x: lane.rightToLeft ? (parent.width - width) : 0
@@ -142,11 +142,11 @@ Rectangle {
         anchors.fill: parent
         spacing: 0
 
-        // Primary 56px interactive lane header + volume drag surface.
+        // Primary 64px interactive lane header + volume drag surface.
         Item {
             id: primaryStrip
             Layout.fillWidth: true
-            Layout.preferredHeight: 56
+            Layout.preferredHeight: 64
 
             // Full-strip drag & wheel volume interaction (leaves right-side action buttons unobstructed).
             MouseArea {
@@ -209,16 +209,16 @@ Rectangle {
                 // Keyboard index hint (1-9)
                 Label {
                     visible: lane.layerIndex >= 0 && lane.layerIndex < 9
-                    Layout.preferredWidth: 12
+                    Layout.preferredWidth: 14
                     text: String(lane.layerIndex + 1)
-                    font.pixelSize: 10
+                    font.pixelSize: 12
                     font.features: ({ "tnum": 1 })
                     color: lane.isMuted ? lane.mutedColor : lane.textMutedColor
                 }
 
                 DuotoneGlyph {
                     kind: lane.iconKey
-                    glyphSize: 20
+                    glyphSize: 22
                     strokeColor: lane.isMuted ? lane.textMutedColor : lane.foregroundColor
                     accentColor: lane.accentColor
                     fillAlpha: lane.isMuted ? 0.12 : 0.30
@@ -226,7 +226,7 @@ Rectangle {
 
                 ColumnLayout {
                     Layout.fillWidth: true
-                    spacing: 1
+                    spacing: 2
 
                     RowLayout {
                         Layout.fillWidth: true
@@ -236,7 +236,7 @@ Rectangle {
                             Layout.fillWidth: true
                             elide: Text.ElideRight
                             text: lane.soundName
-                            font.pixelSize: 13
+                            font.pixelSize: 15
                             font.weight: Font.Medium
                             color: lane.isMuted ? lane.textMutedColor : lane.foregroundColor
                         }
@@ -244,8 +244,8 @@ Rectangle {
                         BusyIndicator {
                             visible: lane.isLoading
                             running: lane.isLoading
-                            Layout.preferredWidth: 14
-                            Layout.preferredHeight: 14
+                            Layout.preferredWidth: 16
+                            Layout.preferredHeight: 16
                             padding: 0
                         }
                     }
@@ -254,7 +254,7 @@ Rectangle {
                         visible: !lane.narrowMode || lane.isMuted || lane.errorText.length > 0
                         Layout.fillWidth: true
                         elide: Text.ElideRight
-                        font.pixelSize: 10
+                        font.pixelSize: 12
                         color: lane.errorText.length > 0
                             ? "#f7768e"
                             : (lane.isMuted ? lane.accentColor : lane.textMutedColor)
@@ -329,10 +329,10 @@ Rectangle {
                 // Tabular percentage readout
                 Label {
                     objectName: "lanePercent_" + lane.soundId
-                    Layout.preferredWidth: 38
+                    Layout.preferredWidth: 44
                     horizontalAlignment: Text.AlignRight
                     text: Math.round(lane.volume * 100) + "%"
-                    font.pixelSize: 12
+                    font.pixelSize: 14
                     font.weight: Font.DemiBold
                     font.features: ({ "tnum": 1 })
                     color: lane.isMuted ? lane.textMutedColor : lane.foregroundColor
@@ -341,12 +341,12 @@ Rectangle {
                 // Lane controls: Mute, Solo, Shape, Remove
                 RowLayout {
                     id: actionButtons
-                    spacing: 4
+                    spacing: 5
 
                     Rectangle {
                         objectName: "laneMute_" + lane.soundId
-                        Layout.preferredWidth: 26
-                        Layout.preferredHeight: 26
+                        Layout.preferredWidth: 30
+                        Layout.preferredHeight: 30
                         radius: lane.cornerRadius > 0 ? Math.min(lane.cornerRadius, 5) : 0
                         color: lane.isMuted ? Qt.rgba(lane.accentColor.r, lane.accentColor.g, lane.accentColor.b, 0.22)
                             : (muteMouse.containsMouse ? lane.panelInsetColor : "transparent")
@@ -359,7 +359,7 @@ Rectangle {
                         DuotoneGlyph {
                             anchors.centerIn: parent
                             kind: lane.isMuted ? "muted" : "volume"
-                            glyphSize: 14
+                            glyphSize: 16
                             strokeColor: lane.isMuted ? lane.accentColor : lane.textMutedColor
                             accentColor: lane.accentColor
                             fillAlpha: lane.isMuted ? 0.35 : 0.14
@@ -376,8 +376,8 @@ Rectangle {
 
                     Rectangle {
                         objectName: "laneSolo_" + lane.soundId
-                        Layout.preferredWidth: 26
-                        Layout.preferredHeight: 26
+                        Layout.preferredWidth: 30
+                        Layout.preferredHeight: 30
                         radius: lane.cornerRadius > 0 ? Math.min(lane.cornerRadius, 5) : 0
                         color: lane.isSoloed ? lane.accentColor
                             : (soloMouse.containsMouse ? lane.panelInsetColor : "transparent")
@@ -390,7 +390,7 @@ Rectangle {
                         Label {
                             anchors.centerIn: parent
                             text: "S"
-                            font.pixelSize: 10
+                            font.pixelSize: 12
                             font.bold: true
                             color: lane.isSoloed ? lane.accentForegroundColor : lane.textMutedColor
                         }
@@ -407,8 +407,8 @@ Rectangle {
                     Rectangle {
                         id: shapeBtn
                         objectName: "tuneButton_" + lane.soundId
-                        Layout.preferredWidth: 26
-                        Layout.preferredHeight: 26
+                        Layout.preferredWidth: 30
+                        Layout.preferredHeight: 30
                         radius: lane.cornerRadius > 0 ? Math.min(lane.cornerRadius, 5) : 0
                         readonly property bool shaped: lane.shapeOpen || Math.abs(lane.pan) > 0.05 || lane.distance > 0.05
                         color: lane.shapeOpen ? Qt.rgba(lane.accentColor.r, lane.accentColor.g, lane.accentColor.b, 0.22)
@@ -422,7 +422,7 @@ Rectangle {
                         Label {
                             anchors.centerIn: parent
                             text: "⋯"
-                            font.pixelSize: 12
+                            font.pixelSize: 14
                             color: shapeBtn.shaped ? lane.accentColor : lane.textMutedColor
                         }
 
@@ -437,8 +437,8 @@ Rectangle {
 
                     Rectangle {
                         objectName: "laneRemove_" + lane.soundId
-                        Layout.preferredWidth: 26
-                        Layout.preferredHeight: 26
+                        Layout.preferredWidth: 30
+                        Layout.preferredHeight: 30
                         radius: lane.cornerRadius > 0 ? Math.min(lane.cornerRadius, 5) : 0
                         color: removeMouse.containsMouse ? lane.panelInsetColor : "transparent"
                         border.width: 1
@@ -450,7 +450,7 @@ Rectangle {
                         Label {
                             anchors.centerIn: parent
                             text: "×"
-                            font.pixelSize: 14
+                            font.pixelSize: 16
                             color: removeMouse.containsMouse ? lane.foregroundColor : lane.textMutedColor
                         }
 
@@ -471,7 +471,7 @@ Rectangle {
             objectName: "toneDrawer_" + lane.soundId
             visible: lane.shapeOpen
             Layout.fillWidth: true
-            Layout.preferredHeight: 48
+            Layout.preferredHeight: 50
             color: lane.panelInsetColor
 
             Rectangle {
@@ -494,7 +494,7 @@ Rectangle {
 
                     Label {
                         text: qsTr("Pan")
-                        font.pixelSize: 11
+                        font.pixelSize: 13
                         color: lane.textMutedColor
                     }
 
@@ -513,9 +513,9 @@ Rectangle {
                     }
 
                     Label {
-                        Layout.preferredWidth: 32
+                        Layout.preferredWidth: 38
                         horizontalAlignment: Text.AlignRight
-                        font.pixelSize: 10
+                        font.pixelSize: 12
                         font.features: ({ "tnum": 1 })
                         color: Math.abs(lane.pan) > 0.05 ? lane.accentColor : lane.textMutedColor
                         text: Math.abs(lane.pan) < 0.05
@@ -530,7 +530,7 @@ Rectangle {
 
                     Label {
                         text: qsTr("Distance")
-                        font.pixelSize: 11
+                        font.pixelSize: 13
                         color: lane.textMutedColor
                     }
 
@@ -549,9 +549,9 @@ Rectangle {
                     }
 
                     Label {
-                        Layout.preferredWidth: 30
+                        Layout.preferredWidth: 36
                         horizontalAlignment: Text.AlignRight
-                        font.pixelSize: 10
+                        font.pixelSize: 12
                         font.features: ({ "tnum": 1 })
                         color: lane.distance > 0.05 ? lane.accentColor : lane.textMutedColor
                         text: Math.round(lane.distance * 100) + "%"
@@ -563,7 +563,7 @@ Rectangle {
                     padding: 3
                     focusPolicy: Qt.NoFocus
                     text: qsTr("Reset")
-                    font.pixelSize: 10
+                    font.pixelSize: 12
                     onClicked: lane.resetTone()
                 }
             }

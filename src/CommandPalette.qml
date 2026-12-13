@@ -6,8 +6,8 @@ Popup {
     id: cmdPalette
     objectName: "commandPalette"
     anchors.centerIn: Overlay.overlay
-    width: Math.min(parent ? parent.width - 28 : 520, 520)
-    height: Math.min(parent ? parent.height - 40 : 460, 460)
+    width: Math.min(parent ? parent.width - 28 : 580, 580)
+    height: Math.min(parent ? parent.height - 40 : 500, 500)
     modal: true
     focus: true
     padding: 0
@@ -345,7 +345,7 @@ Popup {
         // Search box row
         Item {
             Layout.fillWidth: true
-            Layout.preferredHeight: 48
+            Layout.preferredHeight: 52
 
             RowLayout {
                 anchors.fill: parent
@@ -355,7 +355,7 @@ Popup {
 
                 Label {
                     text: ">"
-                    font.pixelSize: 15
+                    font.pixelSize: 16
                     font.bold: true
                     color: cmdPalette.accentColor
                 }
@@ -366,7 +366,7 @@ Popup {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     verticalAlignment: TextInput.AlignVCenter
-                    font.pixelSize: 14
+                    font.pixelSize: 16
                     color: cmdPalette.foregroundColor
                     selectionColor: cmdPalette.accentColor
                     selectedTextColor: cmdPalette.accentForegroundColor
@@ -378,7 +378,7 @@ Popup {
                         anchors.fill: parent
                         verticalAlignment: Text.AlignVCenter
                         text: qsTr("Type a sound, scene, timer, or command…")
-                        font.pixelSize: 14
+                        font.pixelSize: 15
                         color: cmdPalette.textMutedColor
                         visible: searchInput.text.length === 0
                     }
@@ -410,7 +410,7 @@ Popup {
 
                 Label {
                     text: "Esc"
-                    font.pixelSize: 10
+                    font.pixelSize: 12
                     color: cmdPalette.textMutedColor
                 }
             }
@@ -443,7 +443,7 @@ Popup {
                 readonly property bool isCurrent: index === cmdPalette.selectedIndex
 
                 width: resultsList.width
-                height: 38
+                height: 44
                 radius: cmdPalette.cornerRadius > 0 ? Math.min(cmdPalette.cornerRadius, 6) : 0
                 color: isCurrent
                     ? Qt.rgba(cmdPalette.accentColor.r, cmdPalette.accentColor.g, cmdPalette.accentColor.b, 0.18)
@@ -473,21 +473,21 @@ Popup {
                         Layout.fillWidth: true
                         elide: Text.ElideRight
                         text: modelData.title
-                        font.pixelSize: 13
+                        font.pixelSize: 15
                         font.weight: isCurrent ? Font.Medium : Font.Normal
                         color: isCurrent ? cmdPalette.accentColor : cmdPalette.foregroundColor
                     }
 
                     Label {
                         text: modelData.subtitle
-                        font.pixelSize: 11
+                        font.pixelSize: 13
                         color: cmdPalette.textMutedColor
                     }
 
                     Label {
                         visible: modelData.hint && modelData.hint.length > 0
                         text: modelData.hint || ""
-                        font.pixelSize: 10
+                        font.pixelSize: 12
                         font.features: ({ "tnum": 1 })
                         color: isCurrent ? cmdPalette.accentColor : cmdPalette.textMutedColor
                     }
