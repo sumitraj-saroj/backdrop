@@ -6,7 +6,7 @@ A calm, lightweight ambient sound mixer built for [Omarchy](https://omarchy.org/
 
 ## Features
 
-- **16 ambient sounds** grouped into **Nature** (Rain, Thunderstorm, Wind, Ocean Waves, Forest Birds, Campfire, Cafe Chatter, Night Crickets, Flowing River, Train, Keyboard Typing, Rain on Window, Shore Waves) and **Noise** (real-time White, Pink, and Brown noise), plus custom user audio files.
+- **16 ambient sounds** categorized into **Weather** (Rain, Rain on Window, Thunderstorm, Wind), **Water** (Ocean Waves, Flowing River, Shore Waves), **Fire & Warmth** (Campfire), **Nature** (Forest Birds, Night Crickets), **Places** (Cafe Chatter), **Machines** (Train, Keyboard Typing), **Noise** (real-time White, Pink, and Brown noise), and **Yours** (custom user audio files).
 - **Custom float PCM mixer** over a single PipeWire/ALSA stream (`QAudioSink` + `libsndfile`) with sample-accurate gapless looping and smooth click-free fade in/out. The audio sink is opened lazily and closed when paused for 0% idle CPU.
 - **Live Omarchy theming**: follows `~/.local/state/omarchy/current/theme/colors.toml` (light and dark palettes, readable accent foregrounds) and Hyprland's `decoration:rounding` via its event socket, with no restart.
 - **Live Omarchy language**: follows `~/.config/omarchy/language` with English (`en`), Danish (`da`), and Arabic (`ar`, full RTL mirroring).
@@ -14,9 +14,9 @@ A calm, lightweight ambient sound mixer built for [Omarchy](https://omarchy.org/
 - **MPRIS2 integration**: exposes `org.mpris.MediaPlayer2.backdrop` so media keys and the Omarchy bar can pause/resume and display the active mix.
 - **CLI control**: `backdrop --toggle`, `--play`, `--pause`, `--stop`, `--preset NAME`, `--preset-next`, `--preset-prev`, `--random`, `--import STR`, `--timer MIN`, `--focus start|stop|status`, `--volume VAL`, `--mini`, `--raise`, `--quit`, `--status [--json]`, `--version`.
 - **Omarchy & Hyprland integration**: optional **Window-aware presets** (listens to Hyprland's `.socket2.sock` `activewindow>>` events to switch presets automatically per focused window class), optional **Pause on screen lock** (event-driven `org.freedesktop.login1` D-Bus listener that pauses on lock/sleep and resumes on unlock), an Omarchy bar widget plugin, and a ready-to-use Omarchy menu extension snippet (`share/omarchy-menu.jsonc`).
-- **Look and feel**: subtle per-sound accent animations (scaled by volume, paused when hidden/paused or when **Reduce motion** is enabled), compact **Mini mode** (`M` / `--mini`), favorite pinned presets, recent mixes, and ~1 second smooth preset crossfades.
+- **Look and feel ("the app is the backdrop")**: full-window generative living scene driven by active sound layers (capped at ~26–30 fps while playing and visible, 0% idle CPU when paused/hidden, static gradient when **Reduce motion** or OS reduced-motion preference is active), quiet header + split Library/Mix workspace (collapsing to Mix/Library tabs down to 380 px), centered **Now** transport hero, horizontal **Scenes** strip with live miniature previews and ~1 s crossfades, `56 px` interactive fill-bar **Layers** with Mute/Solo/Remove and collapsible **Shape** (Pan & Distance) drawers, fuzzy **Command Palette** (`Ctrl+K` / `/`), and slim **Mini mode** (`Shift+M` / `--mini`).
 - **Living sound**: optional **Drift mode** (gently wanders active volumes within ±10%), optional **Random one-shots** (distant thunder, bird call, cricket burst with intensity & per-event toggles), **Surprise me** (`R` / `--random`), and clipboard mix sharing (`backdrop://...` export/import & `--import`).
-- **Audio controls**: collapsible per-tile **Pan** (`L`/`R`) and **Distance** (low-pass) controls, global **Warmth** tone filter in the master volume popover, and optional **MPRIS2 ducking** (smoothly lowers Backdrop while another media player plays over D-Bus).
+- **Audio controls**: hidden-by-default per-lane **Shape** shelf for **Pan** (`L`/`R`) and **Distance** (low-pass) controls, global **Warmth** tone filter in the overflow menu, and optional **MPRIS2 ducking** (smoothly lowers Backdrop while another media player plays over D-Bus).
 - **State persistence**: atomically saves your mix, volumes, autoplay preference, and window size to `$XDG_CONFIG_HOME/backdrop/state.json`. Restores paused by default unless Autoplay is enabled.
 
 ## Keyboard Shortcuts
@@ -24,15 +24,15 @@ A calm, lightweight ambient sound mixer built for [Omarchy](https://omarchy.org/
 | Key | Action |
 |---|---|
 | `Space` | Play or pause |
-| `Up` / `Down` (or `K` / `J`) | Select a sound |
-| `Enter` | Toggle selected sound |
-| `Left` / `Right` (or `H` / `L`) | Adjust selected sound volume |
+| `Ctrl+K` / `/` | Open Command Palette (add sound, switch scenes, run actions) |
+| `1`–`9` | Toggle active layer `1`–`9` |
+| `Ctrl+1`–`9` / `P` | Switch scene presets |
+| `M` | Mute or unmute master |
+| `Shift+M` | Toggle mini mode |
+| `Left` / `Right` / `H` / `L` | Adjust focused layer volume (±5%) |
+| `Home` / `End` | Set focused layer volume to 0% / 100% |
 | `+` / `-` | Adjust master volume |
-| `1`–`9` / `P` | Switch mix presets |
-| `S` | Solo selected sound |
-| `F` | Filter active sounds |
 | `R` | Surprise me (random compatible mix) |
-| `M` | Toggle mini mode |
 | `A` | Add custom sound |
 | `X` | Stop and clear all active sounds |
 | `T` | Open or close sleep timer |
@@ -44,7 +44,7 @@ A calm, lightweight ambient sound mixer built for [Omarchy](https://omarchy.org/
 
 ## Build & Install
 
-Requires **Qt 6.10 or newer** (for `QSortFilterProxyModel::beginFilterChange`/`endFilterChange` and `QtQuick.Effects`) and `libsndfile`.
+Requires **Qt 6.10 or newer** (for `QSortFilterProxyModel::beginFilterChange`/`endFilterChange`) and `libsndfile`.
 
 Dependencies on Arch / Omarchy (all pre-installed on Omarchy):
 `base-devel`, `cmake`, `qt6-base`, `qt6-declarative`, `qt6-multimedia`, `qt6-svg`, `qt6-wayland`, `libsndfile`.
@@ -106,7 +106,7 @@ Bind a key in `~/.config/hypr/bindings.lua` to toggle Backdrop playback from any
 o.bind("SUPER ALT, B", "Toggle Backdrop", "exec", "backdrop --toggle")
 ```
 
-To float Backdrop neatly (recommended if you use Mini mode with `backdrop --mini` or `M`), add a window rule in `~/.config/hypr/windows.conf`:
+To float Backdrop neatly (recommended if you use Mini mode with `backdrop --mini` or `Shift+M`), add a window rule in `~/.config/hypr/windows.conf`:
 
 ```ini
 windowrulev2 = float, class:^(backdrop)$

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — UI Redesign
+
+- **Original "the app is the backdrop" identity**: replaced the Blanket-like icon-tile grid and floating bottom transport pill with a full-window GPU-batched **Living Scene** (`src/LivingScene.qml`) driven by active sound volumes, a quiet header, a collapsible categorized **Library** (Weather, Water, Fire & Warmth, Nature, Places, Machines, Noise, Yours), a centered **Now** transport hero, horizontal **Scenes** cards with live miniature scene previews, and `56 px` fill-bar **Layer Lanes** (`src/LayerLane.qml`) with Mute/Solo/Remove, hidden-by-default Pan & Distance shelves, micro-visualizations, keyboard stepping (`Arrows`/`H`/`L`/`Home`/`End`), and full RTL mirroring.
+- **Command Palette & Updated Shortcuts**: added fuzzy-searchable `CommandPalette` (`Ctrl+K` / `/`) covering sounds, scenes, timers, focus sessions, `backdrop://` import/share, and settings; bound `M` to Master Mute, `Shift+M` to Mini mode, `1`–`9` to toggle active layer `N`, and `Ctrl+1`–`9` to switch scenes.
+- **Custom Duotone Glyph Set**: replaced `MultiEffect`-tinted outline icons with lightweight compact `24 px` geometric duotone glyphs (`src/DuotoneGlyph.qml`).
+- **System Motion Preference**: honored Qt `QAccessibilityHints::motionPreference()` (`ReducedMotion`) alongside Backdrop's `Reduce motion` setting.
+
 ## v0.3.0 — 2026-12-13
 
 ### Phase 5: Omarchy & Hyprland Integration
