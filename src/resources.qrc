@@ -1,7 +1,11 @@
 <RCC>
     <qresource prefix="/">
         <file alias="Main.qml">Main.qml</file>
-        <file alias="SoundTileAnimation.qml">SoundTileAnimation.qml</file>
+        <file alias="LivingScene.qml">LivingScene.qml</file>
+        <file alias="SceneCardPreview.qml">SceneCardPreview.qml</file>
+        <file alias="DuotoneGlyph.qml">DuotoneGlyph.qml</file>
+        <file alias="LayerLane.qml">LayerLane.qml</file>
+        <file alias="CommandPalette.qml">CommandPalette.qml</file>
         <file alias="backdrop.svg">../share/backdrop.svg</file>
         <file alias="i18n/en.json">i18n/en.json</file>
         <file alias="i18n/da.json">i18n/da.json</file>
